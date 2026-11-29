@@ -63,12 +63,12 @@ export default function Friends() {
   return (
     <section className="band band-last">
       <div className="shell">
-        <p className="eyebrow">Members only</p>
-        <h1 className="h-hero">Friends</h1>
-        <p className="lede">
-          You found it, which means you either know me or you are very
-          patient. Either way, welcome.
-        </p>
+        {/* The greeting and nothing else. The eyebrow and the paragraph
+            that were here said, at length, what the reader already knows:
+            they are somewhere not everybody gets to be. They had got here
+            by clicking a man in the face ten times and typing a word, so
+            being told was not news. */}
+        <h1 className="h-hero">welcome 🖖</h1>
 
         <div className="wall">
           {WALL.map((m, i) => (
@@ -94,9 +94,6 @@ export default function Friends() {
           >
             Lock it again
           </button>
-          <span className="wall-out-note">
-            Forgets you on this device. Ten more clicks to get back in.
-          </span>
         </p>
       </div>
     </section>

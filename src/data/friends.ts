@@ -1,10 +1,9 @@
 /**
  * The wall.
  *
- * SWAP THESE OUT. What is in here is scaffolding — four cards so the page
- * is not an empty room the first time it opens, written about the site
- * rather than about anybody, because an in-joke is not a thing that can be
- * written for you.
+ * One clip, and room for more. The four scaffolding cards that were here
+ * have been cut: they were placeholder text to stop the page opening
+ * empty, and it is not empty any more.
  *
  * To add a picture: drop the file in `public/friends/` and give its `src`
  * as `/friends/<name>`. Anything the browser shows works — webp, jpg, png,
@@ -51,18 +50,5 @@ export const WALL: Meme[] = [
     clip: '/friends/yoyo-tricks.mp4',
     poster: '/friends/yoyo-tricks.jpg',
     ratio: '720 / 1280',
-  },
-  {
-    say: 'You clicked a man in the face ten times. There is no step after this one. This is the whole prize.',
-  },
-  {
-    say: 'Everywhere else on this site I am a composer and a mathematics student. Here I am a person who hid a page behind a password a child could guess.',
-  },
-  {
-    say: 'The rest of the site took four months. This page took one afternoon and it is the only one anybody will tell their friends about.',
-  },
-  {
-    say: 'Replace all of this with something actually funny.',
-    by: 'the person who built it',
   },
 ]

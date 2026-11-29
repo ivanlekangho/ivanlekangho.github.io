@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 /**
@@ -45,25 +46,120 @@ import { Link } from 'react-router-dom'
  * to say. A wordmark that links home while you are already home is what
  * every site does anyway.
  */
-export default function Brand({ open, onKnock }: { open: boolean; onKnock?: () => void }) {
+type Spark = {
+  id: number
+  /** Where on the red it started, in pixels from the portrait's corner. */
+  x: number; y: number
+  /** Where it goes, and how it turns on the way. */
+  dx: number; dy: number; rot: number
+  size: number; delay: number; life: number
+}
+
+let seq = 0
+
+/**
+ * A handful of stars off the point of the click, more of them the longer
+ * the streak runs.
+ *
+ * The count is the whole feedback mechanism. Nothing on this page says
+ * "keep clicking" — the stars getting denser is the only thing that tells
+ * you the clicks are being counted and that you are getting somewhere,
+ * and because the streak expires with the window (lib/friends) the
+ * density is also an honest readout of how much time is left. Stop for
+ * three seconds and you are back to four stars, which is the page telling
+ * you so without a word.
+ */
+function burst(x: number, y: number, streak: number): Spark[] {
+  const n = Math.min(4 + streak * 2, 26)
+  return Array.from({ length: n }, () => {
+    /* Biased upward. Stars that fall out of the bottom of the frame read
+       as debris; stars that rise read as a flourish. */
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.5
+    const reach = 40 + Math.random() * (60 + streak * 7)
+    return {
+      id: seq++,
+      x, y,
+      dx: Math.cos(a) * reach,
+      dy: Math.sin(a) * reach,
+      rot: (Math.random() - 0.5) * 260,
+      size: 7 + Math.random() * 11,
+      delay: Math.random() * 90,
+      life: 620 + Math.random() * 380,
+    }
+  })
+}
+
+export default function Brand({
+  open,
+  onKnock,
+  knocks = 0,
+}: { open: boolean; onKnock?: () => void; knocks?: number }) {
+  const [sparks, setSparks] = useState<Spark[]>([])
+  const portraitEl = useRef<HTMLImageElement>(null)
+  const timers = useRef<number[]>([])
+
+  useEffect(() => () => { timers.current.forEach(window.clearTimeout) }, [])
+
+  /* The streak resetting takes its stars with it, so the frame is not
+     still glittering from a run that has already lapsed. */
+  useEffect(() => { if (knocks === 0) setSparks([]) }, [knocks])
+
+  const sparkle = useCallback((x: number, y: number) => {
+    const made = burst(x, y, knocks)
+    setSparks((all) => [...all, ...made])
+    const longest = Math.max(...made.map((s) => s.delay + s.life)) + 60
+    timers.current.push(window.setTimeout(() => {
+      const ids = new Set(made.map((s) => s.id))
+      setSparks((all) => all.filter((s) => !ids.has(s.id)))
+    }, longest))
+  }, [knocks])
+
   /* The back door (lib/friends). Only while the portrait is the front
      page: shut, this span is a fading 3.5rem sliver of red and a click on
      it is somebody aiming at the wordmark, which must still navigate.
-     
+
      preventDefault, not stopPropagation. The Link's own handler is on the
      <a> this span sits inside, and react-router checks defaultPrevented
      before it navigates — so this cancels the no-op trip to the page we
      are already on while leaving the event free to bubble, which is what
      React needs to run the handler at all.
-     
+
      It stays aria-hidden and it gets no keyboard path. That is the one
      place on this site where unreachable is correct: the portrait is
      decorative, a screen reader is already told so, and an easter egg
      announced by assistive technology is not an easter egg. Nothing is
      behind it that is not also reachable by being told the word. */
-  const portrait = (e: React.MouseEvent) => {
+  const portrait = (e: React.MouseEvent<HTMLSpanElement>) => {
     if (!open || !onKnock) return
     e.preventDefault()
+
+    const box = e.currentTarget.getBoundingClientRect()
+    sparkle(e.clientX - box.left, e.clientY - box.top)
+
+    /* The Web Animations API rather than a class and a keyframe, because
+       this has to restart on every click and a CSS animation only starts
+       when an element acquires it. Toggling a class means a remove, a
+       forced reflow and a re-add; `animate()` just runs again, and a
+       second call while the first is still going replaces it cleanly.
+
+       translateX(-50%) is carried through every keyframe. It is not
+       decoration — it is what centres the portrait, and a keyframe that
+       drops it would throw the photograph half its width to the right
+       for the length of the wobble. */
+    const img = portraitEl.current
+    if (img && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      img.animate(
+        [
+          { transform: 'translateX(-50%) rotate(0deg) scale(1)' },
+          { transform: 'translateX(-50%) rotate(-1.7deg) scale(1.014)' },
+          { transform: 'translateX(-50%) rotate(1.4deg) scale(1.009)' },
+          { transform: 'translateX(-50%) rotate(-0.6deg) scale(1.004)' },
+          { transform: 'translateX(-50%) rotate(0deg) scale(1)' },
+        ],
+        { duration: 440, easing: 'cubic-bezier(0.34, 1.1, 0.64, 1)' },
+      )
+    }
+
     onKnock()
   }
 
@@ -71,7 +167,27 @@ export default function Brand({ open, onKnock }: { open: boolean; onKnock?: () =
     <>
       <span className="brand-word">Ivan Ho</span>
       <span className="brand-shot" aria-hidden="true" onClick={portrait}>
-        <img src="/ivan-ho.webp" alt="" className="brand-portrait" />
+        <img ref={portraitEl} src="/ivan-ho.webp" alt="" className="brand-portrait" />
+        {sparks.length > 0 && (
+          <span className="sparks">
+            {sparks.map((s) => (
+              <span
+                key={s.id}
+                className="spark"
+                style={{
+                  '--sx': `${s.x}px`,
+                  '--sy': `${s.y}px`,
+                  '--dx': `${s.dx}px`,
+                  '--dy': `${s.dy}px`,
+                  '--rot': `${s.rot}deg`,
+                  '--sz': `${s.size}px`,
+                  animationDelay: `${s.delay}ms`,
+                  animationDuration: `${s.life}ms`,
+                } as React.CSSProperties}
+              />
+            ))}
+          </span>
+        )}
       </span>
     </>
   )

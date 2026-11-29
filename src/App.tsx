@@ -140,7 +140,7 @@ export default function App() {
   return (
     <>
       <a href="#main" className="sr-only">Skip to content</a>
-      <Brand open={open} onKnock={knock} />
+      <Brand open={open} onKnock={knock} knocks={knocks} />
       {/* What the name does not say, set into the red beside it.
 
           The front page was the name and the portrait and no other

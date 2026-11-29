@@ -3014,3 +3014,72 @@ html[data-push='up'] .page-step-up .page-step-ring circle { opacity: 1; }
   background: #000;
 }
 .wall-reel + .wall-say { border-top: 1px solid var(--rule); }
+
+/* One card is not a wall.
+   
+   Columns put a lone card in the first of three and leave two thirds of
+   the page empty beside it, which reads as a layout waiting for content
+   rather than as the one thing it is. On its own it comes out of the
+   column flow and is given a portrait's width instead. The cap matters:
+   without it a 9:16 clip stretched to the full shell is taller than any
+   screen it will be opened on. */
+.wall:has(.wall-card:only-child) { columns: auto; }
+.wall:has(.wall-card:only-child) .wall-card { max-width: 21rem; margin-bottom: 0; }
+
+/* The stars off a click on the portrait.
+   
+   Inside .brand-shot, which is `position: relative` and `overflow:
+   hidden` — so they are placed against the red's own corner and are
+   clipped by its edges, which is what keeps a burst near the frame's rim
+   from spilling over the bar or out past the page. */
+.sparks {
+  position: absolute; inset: 0;
+  pointer-events: none;
+}
+
+/* Light red, so they read against both the field they are thrown across
+   and the dark of the suit and hair they are thrown over. The portrait's
+   own red is #C43030; this is well above it without going white, which
+   would have read as sparks rather than stars. */
+.spark {
+  position: absolute; left: 0; top: 0;
+  width: var(--sz); height: var(--sz);
+  margin: calc(var(--sz) / -2) 0 0 calc(var(--sz) / -2);
+  background: #F7BDBD;
+  clip-path: polygon(
+    50% 0%, 61% 35%, 98% 35%, 68% 57%,
+    79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%
+  );
+  opacity: 0;
+  animation-name: spark-fly;
+  animation-timing-function: cubic-bezier(0.16, 0.74, 0.3, 1);
+  animation-fill-mode: forwards;
+  will-change: transform, opacity;
+}
+
+/* Two translates, and the order matters. The first puts the star where
+   the click was; the second is the only thing the keyframes move. Folding
+   them into one would mean recomputing the origin on every frame. The
+   drift gains a little on the way out, which is the difference between
+   stars thrown and stars teleported. */
+@keyframes spark-fly {
+  0% {
+    transform: translate(var(--sx), var(--sy)) translate(0, 0) rotate(0deg) scale(0.2);
+    opacity: 0;
+  }
+  18% { opacity: 1; }
+  60% { opacity: 1; }
+  100% {
+    transform:
+      translate(var(--sx), var(--sy))
+      translate(var(--dx), calc(var(--dy) + 26px))
+      rotate(var(--rot)) scale(0.75);
+    opacity: 0;
+  }
+}
+
+/* The jiggle is already guarded in components/Brand, which does not call
+   animate() at all under this query. The stars need saying here. */
+@media (prefers-reduced-motion: reduce) {
+  .spark { display: none; }
+}

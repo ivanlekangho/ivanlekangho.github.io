@@ -11,15 +11,29 @@ import { say } from '../lib/friends'
  * tell what they have found, and somebody who was told should not need to
  * be told twice.
  *
+ * THE FIELD IS UNCONTROLLED, AND THAT IS THE FIX FOR A REAL BUG. It used
+ * to be `value={said}` with a `useState` behind it, and the submit handler
+ * read that state. Typing the word and hitting return rejected it; pasting
+ * the same word and hitting return let you in. The reason is that the
+ * handler is a closure over the render it was made in, so a keystroke
+ * whose re-render had not committed by the time return arrived was simply
+ * not in the string being checked — the last letter, usually. A paste is
+ * one event with a human pause after it, so it never lost a race it was
+ * not in.
+ *
+ * Reading `field.current.value` in the handler asks the DOM what is
+ * actually in the box. Typed, pasted, autofilled, dictated or dropped in,
+ * it is the same answer, and there is no render to be behind.
+ *
  * `key={wrong}` on the form is the remount-to-restart-the-animation trick,
  * and it is the one place on this site where tearing the node out is the
  * point rather than the bug: a CSS animation only runs when an element
  * acquires it, so a second wrong answer on the same node would shake
  * nothing. The focus effect runs again on the new node, which is why the
- * cursor does not go missing.
+ * cursor does not go missing — and the remount is also what clears the
+ * field, now that nothing else is holding its value.
  */
 export default function Knock({ onClose }: { onClose: () => void }) {
-  const [said, setSaid] = useState('')
   const [wrong, setWrong] = useState(0)
   const field = useRef<HTMLInputElement>(null)
   const nav = useNavigate()
@@ -34,8 +48,7 @@ export default function Knock({ onClose }: { onClose: () => void }) {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (say(said)) { nav('/peepeepoopoo'); return }
-    setSaid('')
+    if (say(field.current?.value ?? '')) { nav('/peepeepoopoo'); return }
     setWrong((n) => n + 1)
   }
 
@@ -59,8 +72,7 @@ export default function Knock({ onClose }: { onClose: () => void }) {
           ref={field}
           className="knock-field"
           type="password"
-          value={said}
-          onChange={(e) => setSaid(e.target.value)}
+          defaultValue=""
           autoComplete="off"
           autoCapitalize="off"
           autoCorrect="off"
