@@ -2845,3 +2845,172 @@ html[data-push='up'] .page-step-up .page-step-ring circle { opacity: 1; }
   border: 1px solid var(--rule);
 }
 .reel-frame iframe, .reel-yt { display: block; width: 100%; height: 100%; border: 0; }
+
+/* ============================================================
+   The back door — the word, and the room behind it
+
+   Reached by clicking the portrait on the front page ten times. See
+   lib/friends for what this is and, more importantly, what it is not.
+   ============================================================ */
+
+/* Over the Brand, which is 70, and over the two tracked lines beside it,
+   which are 71. No scrim: the red underneath IS the backdrop, and dimming
+   it would announce that something had happened to the whole page rather
+   than that something had appeared on it.
+
+   Anchored to the bottom, not to a fraction of the height. Centring it
+   put it across Ivan's forehead at 1024x768 and would put it somewhere
+   else again at every other size — the portrait is bottom-aligned and
+   fills whatever red there is, so no single svh value clears the face on
+   every screen. The bottom edge is the one place that is the dark of the
+   suit at any height, and it gives the panel somewhere to rise from. */
+.knock-veil {
+  position: fixed; inset: 0; z-index: 72;
+  display: flex; align-items: flex-end; justify-content: center;
+  /* 6svh and not more. The portrait is bottom-aligned, so the taller and
+     narrower the screen the lower his face sits: 9svh cleared the chin at
+     1024x768 and landed on his mouth at 375x812. This sits on the collar
+     at both. */
+  padding: 0 var(--space-4) clamp(1.5rem, 6svh, 4rem);
+}
+
+/* Opaque, and the same red it sits on. Translucent went brown over his
+   hair and grey over his shoulder: a panel whose colour depends on what
+   is behind it has no colour. Solid, the portrait stops at its edge and
+   the only thing dividing it from the field is one white hairline, which
+   is the whole of the styling and enough of it. */
+.knock {
+  display: flex; align-items: stretch;
+  max-width: 100%;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  background: var(--hero-red);
+  animation: knock-in 420ms var(--ease-brand) both;
+}
+
+.knock-label {
+  display: flex; align-items: center;
+  padding-inline: clamp(0.7rem, 2vw, 1rem);
+  border-right: 1px solid rgba(255, 255, 255, 0.35);
+  color: #FFF; white-space: nowrap;
+  font-family: var(--font-label); font-weight: var(--label-weight);
+  font-size: 0.6rem; letter-spacing: 0.2em; text-transform: uppercase;
+}
+
+.knock-field {
+  width: clamp(7rem, 34vw, 11rem); min-width: 0;
+  padding: 0.8rem clamp(0.7rem, 2vw, 1rem);
+  border: 0; outline: 0; background: transparent;
+  color: #FFF; caret-color: #FFF;
+  font: inherit; font-size: var(--step-0); letter-spacing: 0.3em;
+}
+
+.knock-go {
+  padding-inline: clamp(0.8rem, 2.4vw, 1.1rem);
+  border: 0; cursor: pointer;
+  background: #FFF; color: var(--hero-red);
+  font-family: var(--font-label); font-weight: var(--label-weight);
+  font-size: 0.6rem; letter-spacing: 0.2em; text-transform: uppercase;
+}
+.knock-go:focus-visible { outline: 2px solid #FFF; outline-offset: 3px; }
+
+@keyframes knock-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* The wrong word. It outranks knock-in on specificity, and the form is
+   remounted on every wrong answer (components/Knock) so the animation
+   is acquired fresh and actually runs a second time. */
+.knock.is-wrong { animation: knock-no 440ms var(--ease-out) both; }
+@keyframes knock-no {
+  0%, 100% { transform: translateX(0); }
+  15% { transform: translateX(-7px); }
+  35% { transform: translateX(6px); }
+  55% { transform: translateX(-4px); }
+  78% { transform: translateX(2px); }
+}
+
+/* A shake is the one thing on this page somebody with a vestibular
+   disorder should not be sent. The panel still appears and still clears
+   the field, so nothing is lost but the wobble. */
+@media (prefers-reduced-motion: reduce) {
+  .knock, .knock.is-wrong { animation: none; }
+}
+
+/* The wall. Columns rather than a grid: the cards are wildly different
+   heights and a grid rules them into rows, which leaves air under every
+   short one. Columns do not promise reading order, and on a page of
+   unrelated jokes there is no order to promise. */
+.wall {
+  margin-top: var(--space-7);
+  columns: 3 17rem;
+  column-gap: var(--space-5);
+}
+
+.wall-card {
+  break-inside: avoid;
+  margin: 0 0 var(--space-5);
+  background: var(--paper-2);
+  border: 1px solid var(--rule);
+}
+
+.wall-shot { display: block; width: 100%; height: auto; }
+.wall-shot + .wall-say { border-top: 1px solid var(--rule); }
+
+.wall-say {
+  padding: var(--space-4);
+  font-size: var(--step-0); line-height: 1.45;
+  color: var(--ink);
+}
+
+.wall-by {
+  display: block; margin-top: var(--space-3);
+  color: var(--ink-3);
+  font-family: var(--font-label); font-weight: var(--label-weight);
+  font-size: 0.62rem; letter-spacing: 0.16em; text-transform: uppercase;
+}
+
+/* max-width is undone deliberately: the measure is right for prose and
+   wrong for a row that ends in a button. */
+.wall-out {
+  margin-top: var(--space-8); max-width: none;
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4);
+}
+
+.wall-lock {
+  padding: 0.55rem 0.95rem; cursor: pointer;
+  background: none; border: 1px solid var(--rule); color: var(--ink-2);
+  font-family: var(--font-label); font-weight: var(--label-weight);
+  font-size: 0.62rem; letter-spacing: 0.16em; text-transform: uppercase;
+  transition:
+    color var(--dur-ui) var(--ease-out),
+    border-color var(--dur-ui) var(--ease-out);
+}
+.wall-lock:hover, .wall-lock:focus-visible { color: var(--accent); border-color: var(--accent); }
+.wall-lock:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.wall-out-note { font-size: var(--step--1); color: var(--ink-3); }
+
+/* A card's own heading, where it has one. Set at the size of a label
+   rather than of a heading: these are captions on a wall of jokes, and a
+   step-2 serif over a clip of somebody's dorm room is a funnier joke than
+   the clip. */
+.wall-title {
+  margin: 0;
+  padding: var(--space-4) var(--space-4) 0;
+  color: var(--ink);
+  font-family: var(--font-label); font-weight: var(--label-weight);
+  font-size: 0.68rem; letter-spacing: 0.18em; text-transform: uppercase;
+}
+.wall-title + .wall-reel, .wall-title + .wall-shot { margin-top: var(--space-4); }
+
+/* The aspect ratio comes from the data, inline, because it is a property
+   of the file and not of the page. Without one the element is 150x300 by
+   spec until the metadata arrives and then snaps to the real shape, which
+   on a column of stacked cards throws everything below it down the page
+   some time after you have started reading it. */
+.wall-reel {
+  display: block; width: 100%; height: auto;
+  background: #000;
+}
+.wall-reel + .wall-say { border-top: 1px solid var(--rule); }

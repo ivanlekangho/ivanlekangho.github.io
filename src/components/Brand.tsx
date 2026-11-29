@@ -45,11 +45,32 @@ import { Link } from 'react-router-dom'
  * to say. A wordmark that links home while you are already home is what
  * every site does anyway.
  */
-export default function Brand({ open }: { open: boolean }) {
+export default function Brand({ open, onKnock }: { open: boolean; onKnock?: () => void }) {
+  /* The back door (lib/friends). Only while the portrait is the front
+     page: shut, this span is a fading 3.5rem sliver of red and a click on
+     it is somebody aiming at the wordmark, which must still navigate.
+     
+     preventDefault, not stopPropagation. The Link's own handler is on the
+     <a> this span sits inside, and react-router checks defaultPrevented
+     before it navigates — so this cancels the no-op trip to the page we
+     are already on while leaving the event free to bubble, which is what
+     React needs to run the handler at all.
+     
+     It stays aria-hidden and it gets no keyboard path. That is the one
+     place on this site where unreachable is correct: the portrait is
+     decorative, a screen reader is already told so, and an easter egg
+     announced by assistive technology is not an easter egg. Nothing is
+     behind it that is not also reachable by being told the word. */
+  const portrait = (e: React.MouseEvent) => {
+    if (!open || !onKnock) return
+    e.preventDefault()
+    onKnock()
+  }
+
   const inner = (
     <>
       <span className="brand-word">Ivan Ho</span>
-      <span className="brand-shot" aria-hidden="true">
+      <span className="brand-shot" aria-hidden="true" onClick={portrait}>
         <img src="/ivan-ho.webp" alt="" className="brand-portrait" />
       </span>
     </>

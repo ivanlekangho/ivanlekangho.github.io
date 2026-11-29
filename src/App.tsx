@@ -1,7 +1,9 @@
 import { useEffect } from 'react'
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import Brand from './components/Brand'
+import Knock from './components/Knock'
 import Menu from './components/Menu'
+import { KNOCKS, isUnlocked, useKnock } from './lib/friends'
 import { scrollToTop } from './lib/scroll'
 import { useReveal } from './lib/reveal'
 import { useTitle } from './lib/title'
@@ -10,6 +12,7 @@ import Impact from './sections/Impact'
 import Creative from './sections/Creative'
 import Education from './sections/Education'
 import Contact from './sections/Contact'
+import Friends from './sections/Friends'
 import Post from './pages/Post'
 
 /**
@@ -111,14 +114,33 @@ function ToTop() {
 
 export default function App() {
   const { pathname } = useLocation()
+  const nav = useNavigate()
   const open = pathname === '/home'
   useReveal(pathname)
   useTitle(pathname)
 
+  /* The back door. See lib/friends — and read the warning there before
+     putting anything behind it.
+     
+     The count lives up here because the thing that counts and the thing
+     that appears are siblings: the portrait is inside the Brand, the panel
+     is over the top of it, and neither contains the other. It resets on
+     leaving the front page, so nine clicks today do not become one click
+     tomorrow.
+     
+     Somebody who has already said the word does not say it again — the
+     tenth click takes them straight through. */
+  const { knocks, knock, forget } = useKnock()
+  const asking = open && knocks >= KNOCKS && !isUnlocked()
+  useEffect(() => { if (!open) forget() }, [open, forget])
+  useEffect(() => {
+    if (open && knocks >= KNOCKS && isUnlocked()) nav('/peepeepoopoo')
+  }, [open, knocks, nav])
+
   return (
     <>
       <a href="#main" className="sr-only">Skip to content</a>
-      <Brand open={open} />
+      <Brand open={open} onKnock={knock} />
       {/* What the name does not say, set into the red beside it.
 
           The front page was the name and the portrait and no other
@@ -141,6 +163,7 @@ export default function App() {
           <span>Composer and Performer</span>
         </p>
       )}
+      {asking && <Knock onClose={forget} />}
       <Menu open={open} />
       <Hashes />
       <ToTop />
@@ -157,6 +180,13 @@ export default function App() {
           <Route path="/about" element={<About />} />
           <Route path="/contact" element={<Contact />} />
           <Route path="/writing/:slug" element={<Post />} />
+          {/* Unlisted, unlinked and unprerendered. Anyone who has not said
+              the word is sent home rather than shown a locked door, so the
+              address gives nothing away to somebody who guessed it. */}
+          <Route
+            path="/peepeepoopoo"
+            element={isUnlocked() ? <Friends /> : <Navigate to="/home" replace />}
+          />
           {MOVED.map(([from, to]) => (
             <Route key={from} path={from} element={<Navigate to={to} replace />} />
           ))}
