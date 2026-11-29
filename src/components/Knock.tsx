@@ -33,10 +33,18 @@ import { say } from '../lib/friends'
  * cursor does not go missing — and the remount is also what clears the
  * field, now that nothing else is holding its value.
  */
+/* How long after the panel appears a backdrop click is still part of the
+   burst that opened it, and how short a gap between backdrop clicks still
+   counts as hammering rather than as deciding. */
+const SETTLE = 700
+const BURST = 350
+
 export default function Knock({ onClose }: { onClose: () => void }) {
   const [wrong, setWrong] = useState(0)
   const field = useRef<HTMLInputElement>(null)
   const nav = useNavigate()
+  const opened = useRef(performance.now())
+  const lastOff = useRef(0)
 
   useEffect(() => { field.current?.focus() }, [wrong])
 
@@ -52,12 +60,42 @@ export default function Knock({ onClose }: { onClose: () => void }) {
     setWrong((n) => n + 1)
   }
 
+  /**
+   * A click off the panel closes it. The eleventh click of a ten-click
+   * burst is not that click.
+   *
+   * Getting in means hammering the portrait, and nobody stops dead on
+   * ten — the hand is already travelling. Those extra clicks land on a
+   * backdrop that appeared underneath them a moment ago, and the panel
+   * you just earned vanishes before you have read it.
+   *
+   * Two rules, both about momentum rather than position. Anything inside
+   * SETTLE of the panel opening is the tail of the burst that opened it.
+   * After that, anything arriving within BURST of the previous backdrop
+   * click is still a burst — so a long spam run keeps deferring the
+   * dismissal rather than racing a fixed deadline. The first unhurried
+   * click off the panel closes it, which is the whole of the behaviour
+   * anyone would describe.
+   *
+   * The timestamp updates on ignored clicks too. That is what makes the
+   * second rule a rolling gap and not a fixed one.
+   */
+  const off = () => {
+    const now = performance.now()
+    const settling = now - opened.current < SETTLE
+    const hammering = now - lastOff.current < BURST
+    lastOff.current = now
+    if (settling || hammering) return
+    onClose()
+  }
+
   return (
     /* mousedown rather than click to dismiss: a click that STARTS inside
        the panel and ends outside it — selecting the text you just typed
        and overshooting — is not a click on the backdrop, but it is one as
-       far as a click handler is concerned. */
-    <div className="knock-veil" onMouseDown={onClose}>
+       far as a click handler is concerned. See `off` for why a backdrop
+       mousedown does not always close. */
+    <div className="knock-veil" onMouseDown={off}>
       <form
         key={wrong}
         className={wrong ? 'knock is-wrong' : 'knock'}

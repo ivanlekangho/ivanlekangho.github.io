@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useAlphaHit } from '../lib/alphaHit'
 
 /**
  * The name, which is also the front page.
@@ -93,8 +94,10 @@ export default function Brand({
   open,
   onKnock,
   knocks = 0,
-}: { open: boolean; onKnock?: () => void; knocks?: number }) {
+  asking = false,
+}: { open: boolean; onKnock?: () => void; knocks?: number; asking?: boolean }) {
   const [sparks, setSparks] = useState<Spark[]>([])
+  const hitsHim = useAlphaHit('/ivan-ho.webp')
   const portraitEl = useRef<HTMLImageElement>(null)
   const timers = useRef<number[]>([])
 
@@ -122,7 +125,10 @@ export default function Brand({
      <a> this span sits inside, and react-router checks defaultPrevented
      before it navigates — so this cancels the no-op trip to the page we
      are already on while leaving the event free to bubble, which is what
-     React needs to run the handler at all.
+     React needs to run the handler at all. It is cancelled for a miss as
+     well as a hit: landing on bare red should do nothing at all, and
+     "nothing" includes not pushing a duplicate history entry that makes
+     the back button appear broken.
 
      It stays aria-hidden and it gets no keyboard path. That is the one
      place on this site where unreachable is correct: the portrait is
@@ -132,6 +138,20 @@ export default function Brand({
   const portrait = (e: React.MouseEvent<HTMLSpanElement>) => {
     if (!open || !onKnock) return
     e.preventDefault()
+
+    /* Not while the panel is up. The veil is over the top of this and
+       takes the clicks itself, so this is belt and braces — but a burst
+       of stars behind a password field would be answering a question
+       nobody is asking any more. */
+    if (asking) return
+
+    /* Him, not the red around him. The photograph is a cut-out and its
+       rectangle is mostly empty (lib/alphaHit), so the rectangle is not
+       the target — he is. A click on bare red is not a knock and throws
+       nothing, which also makes the stars an honest readout: if it did
+       not sparkle, it did not count. */
+    const img = portraitEl.current
+    if (!img || !hitsHim(img, e.clientX, e.clientY)) return
 
     const box = e.currentTarget.getBoundingClientRect()
     sparkle(e.clientX - box.left, e.clientY - box.top)
@@ -146,8 +166,7 @@ export default function Brand({
        decoration — it is what centres the portrait, and a keyframe that
        drops it would throw the photograph half its width to the right
        for the length of the wobble. */
-    const img = portraitEl.current
-    if (img && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       img.animate(
         [
           { transform: 'translateX(-50%) rotate(0deg) scale(1)' },
