@@ -1,5 +1,6 @@
 import Chips from './Chips'
 import Player from './Player'
+import DocBody from './DocBody'
 import Docs from './Docs'
 import Sheet from './Sheet'
 import { lift, plain } from '../lib/lift'
@@ -9,8 +10,15 @@ import type { Item } from '../data/portfolio'
  * The back of a card.
  *
  * Both of the exhibits that used to be drawn frames are real documents now:
- * the authorship figure is in the sheet below, and the Uyghur paper is a
- * PDF reachable from its card.
+ * the authorship figure is in the sheet below, and the Uyghur paper opens
+ * in the sheet itself.
+ *
+ * A document marked `inline` is rendered here rather than behind a button
+ * (see Attachment.inline in data/portfolio). That also makes the sheet
+ * wide: the default is 54rem, which leaves 48rem inside the padding, and
+ * the book wants 52rem to lay a spread out at its own size. A booklet in
+ * a sheet built for prose is a spread squeezed by four rems for no
+ * reason.
  */
 
 /**
@@ -43,8 +51,20 @@ function AuthorshipExhibit() {
 }
 
 export default function WorkSheet({ item, onClose }: { item: Item; onClose: () => void }) {
+  const docs = item.docs ?? []
+  /* An inline doc needs a file. One declared and not delivered stays a
+     disabled button saying "coming soon", which is Docs's job and is the
+     honest answer — there is no booklet to embed. */
+  const embedded = docs.filter((d) => d.inline && d.href)
+  const buttoned = docs.filter((d) => !(d.inline && d.href))
+  const name = plain(item.fullTitle ?? item.title ?? '')
+
   return (
-    <Sheet onClose={onClose} label={plain(item.fullTitle ?? item.title ?? item.org ?? 'Detail')}>
+    <Sheet
+      onClose={onClose}
+      label={plain(item.fullTitle ?? item.title ?? item.org ?? 'Detail')}
+      wide={embedded.length > 0}
+    >
       {/* The date in brackets rather than behind a third dash: "Cancer
           Society of New Zealand — Internship — Jun – Sep 2026" put an
           em dash between every pair of a three-part line, and the last one
@@ -94,16 +114,27 @@ export default function WorkSheet({ item, onClose }: { item: Item; onClose: () =
         </figure>
       )}
 
-      {/* The documents, as buttons, with a page-by-page preview behind
-          each local one — the same control Creative's scores and reports
-          use, so "Paper" here opens the way "Research report" does there. */}
-      {item.docs && item.docs.length > 0 && (
+      {/* The document itself, for a tile that is one. It sits where the
+          button used to, at the foot of the sheet, so the reading order
+          does not change — the bullets still set it up and the paper
+          still follows them. What changes is that the paper is there
+          instead of a door to it. */}
+      {embedded.map((d) => (
+        <div className="sheet-doc" key={d.label}>
+          <DocBody doc={d} title={name} />
+        </div>
+      ))}
+
+      {/* The rest, as buttons, with a page-by-page preview behind each
+          local one — the same control Creative's scores and reports use,
+          so "Paper" here opens the way "Research report" does there. */}
+      {buttoned.length > 0 && (
         <div className="sheet-go">
-          <Docs docs={item.docs} title={plain(item.fullTitle ?? item.title ?? '')} />
+          <Docs docs={buttoned} title={name} />
         </div>
       )}
 
-      {item.href && !item.docs && (
+      {item.href && docs.length === 0 && (
         <p className="sheet-go">
           <a className="doc-btn doc-btn-lead" href={item.href}>
             <span className="doc-btn-label">{item.cta ?? 'Open'}</span>

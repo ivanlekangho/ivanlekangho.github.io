@@ -34,6 +34,14 @@ export type Attachment = {
   kind: 'pdf' | 'audio' | 'video' | 'score' | 'report' | 'repo' | 'excerpt' | 'link'
   label: string
   href?: string
+  /** Put the document IN the tile's sheet rather than behind a button in
+   *  it. For a tile whose whole subject is one document, a button is a
+   *  door in front of a door: the reader has already said they want this
+   *  thing by opening the tile, and being asked a second time to confirm
+   *  it is a step that answers nothing. Where a tile carries several
+   *  documents, or the document is evidence for work that is not itself
+   *  the document, the button is still right — that is a real choice. */
+  inline?: boolean
 }
 
 export type Item = {
@@ -230,7 +238,11 @@ export const ITEMS: Item[] = [
     kind: 'Paper',
     line: 'State media, platform design and language policy, read as one machine.',
     stack: ['Discourse analysis', 'Language policy'],
-    docs: [{ kind: 'report', label: 'Paper', href: '/papers/uyghur-oppression.pdf' }],
+    /* Embedded, not buttoned. This tile is a paper and nothing else: one
+       line of summary, one bullet, no figure, no repository. Everything
+       below the title was an argument for pressing PAPER, so the paper
+       opens with the tile. */
+    docs: [{ kind: 'report', label: 'Paper', href: '/papers/uyghur-oppression.pdf', inline: true }],
     bullets: [
       'How Chinese state media, platform design and language policy combine to push Uyghur linguistic expression out of digital space: three mechanisms usually studied separately, read as one machine.',
     ],

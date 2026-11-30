@@ -3083,3 +3083,15 @@ html[data-push='up'] .page-step-up .page-step-ring circle { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
   .spark { display: none; }
 }
+
+/* A document embedded in a tile's own sheet rather than behind a button.
+   
+   Ruled off at the top, because without it the booklet butts straight
+   against the last bullet and reads as an illustration of that bullet
+   instead of as the thing the whole tile is about. The margin is the
+   sheet's own paragraph rhythm, not a number picked for this. */
+.sheet-doc {
+  margin-top: var(--space-6);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--rule);
+}
