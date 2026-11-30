@@ -96,6 +96,41 @@ export default function Brand({
   knocks = 0,
   asking = false,
 }: { open: boolean; onKnock?: () => void; knocks?: number; asking?: boolean }) {
+  /**
+   * True while the box is travelling between its two states.
+   *
+   * MEASURED, not guessed at: 250ms into the 900ms journey the centre of
+   * the screen is still `.brand-shot`, inside this `<a>`, which points at
+   * /home. So a stray click anywhere in the middle of the screen while the
+   * page was opening navigated straight back to the page being left —
+   * reached /peepeepoopoo, clicked once, ended on /home.
+   *
+   * The fix is this element and no other. Freezing every click for a fixed
+   * time would block the page you have just arrived at, and would guess a
+   * duration that is wrong on a slow device; shortening the transition
+   * would trade the nicest thing on the site for a workaround and would
+   * not even fix it, since a smaller link is still a link.
+   *
+   * Cleared by `transitionend` rather than by a timer, so it matches what
+   * actually happened — with a timer only as a backstop, because a
+   * transition that is interrupted never fires one, and reduced motion
+   * makes it 1ms.
+   */
+  const [moving, setMoving] = useState(false)
+  const settle = useRef(0)
+  const first = useRef(true)
+
+  useEffect(() => {
+    /* Not on the first render: arriving on a page is not travelling to
+       it, and locking the name for a second on load would be a bug of its
+       own. */
+    if (first.current) { first.current = false; return }
+    setMoving(true)
+    window.clearTimeout(settle.current)
+    settle.current = window.setTimeout(() => setMoving(false), 1200)
+    return () => window.clearTimeout(settle.current)
+  }, [open])
+
   const [sparks, setSparks] = useState<Spark[]>([])
   const hitsHim = useAlphaHit('/ivan-ho.webp')
   const portraitEl = useRef<HTMLImageElement>(null)
@@ -214,7 +249,17 @@ export default function Brand({
   return (
     <Link
       to="/home"
-      className={open ? 'brand is-open' : 'brand is-shut'}
+      className={[
+        'brand',
+        open ? 'is-open' : 'is-shut',
+        moving ? 'is-moving' : '',
+      ].filter(Boolean).join(' ')}
+      onTransitionEnd={(e) => {
+        /* width and height both fire; either arriving means the journey is
+           over, and the target check keeps a child's transition from
+           clearing it early. */
+        if (e.target === e.currentTarget) setMoving(false)
+      }}
       aria-label="Ivan Ho — home"
       aria-current={open ? 'page' : undefined}
     >

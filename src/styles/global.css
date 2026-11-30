@@ -3063,11 +3063,6 @@ html[data-push='up'] .page-step-up .page-step-ring circle { opacity: 1; }
   color: var(--ink); font-size: var(--step-1);
   font-weight: var(--display-weight); letter-spacing: -0.01em;
 }
-.shelf-count {
-  color: var(--ink-3);
-  font-family: var(--font-mono); font-size: 0.68rem;
-  font-variant-numeric: tabular-nums;
-}
 
 /* ---- the page ------------------------------------------------------
    A fixed box with the picture contained inside it. The leaves are a
@@ -3124,11 +3119,6 @@ html[data-push='up'] .page-step-up .page-step-ring circle { opacity: 1; }
   font-weight: var(--display-weight);
   letter-spacing: var(--display-tracking); line-height: 1.05;
 }
-.album-cover-count {
-  color: var(--ink-3);
-  font-family: var(--font-mono); font-size: 0.7rem;
-  font-variant-numeric: tabular-nums;
-}
 
 /* ---- the phone -----------------------------------------------------
    The leaves in a column, for the reasons in components/Pages: no room
@@ -3138,191 +3128,806 @@ html[data-push='up'] .page-step-up .page-step-ring circle { opacity: 1; }
 
 .album-bare { margin: 0; font-size: var(--step--1); color: var(--ink-2); }
 
+
 /* ============================================================
-   The comment wall — under the shelf, outside the albums
+   flutterer — the timeline behind the portrait
+
+   A 2010s pastiche, deliberately: rounded corners, a bevel on every
+   button, a soft drop shadow, one blue. Everything the rest of this site
+   refuses to do. It is behind a password on a page of in-jokes, so it is
+   allowed to be its own world — but it borrows the site's display face
+   rather than a stack of system fonts, which is what stops it reading as
+   a different website rather than as a joke on one.
    ============================================================ */
 
-.wall-talk {
+.flutter {
+  /* The site's own red, so the pastiche is a joke made in this site's
+     palette rather than a different website wearing its font. */
+  --f-red: #C43030;
+  --f-red-deep: #A52323;
+  /* The desk keeps a colour of its own, because a destructive control
+     that looks like the post button is a trap. */
+  --f-mod: #2B7BB9;
+  --f-mod-deep: #1F5C8B;
+  --f-round: 7px;
+
   margin-top: var(--space-8);
   padding-top: var(--space-6);
   border-top: 1px solid var(--rule);
-  display: grid; gap: var(--space-5);
+  display: grid; gap: var(--space-4);
+
+  /* One face for the whole page, the same one the name on the front is
+     set in. No monospace anywhere: the folios and timestamps elsewhere on
+     this site use it to mean "measured", and here it only meant "a
+     different font". */
+  font-family: var(--font-display);
+  /* The genz lowercase. CSS rather than copy, so it catches what people
+     type as well — display only, the database keeps their capitals. */
+  text-transform: lowercase;
 }
 
-.wall-talk-head {
+.flutter-top {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3);
+}
+.flutter-name { margin-right: var(--space-2); }
+.flutter-name {
   margin: 0; color: var(--ink);
-  font-family: var(--font-label); font-weight: var(--label-weight);
-  font-size: 0.68rem; letter-spacing: 0.18em; text-transform: uppercase;
+  font-size: var(--step-2); font-weight: var(--display-weight);
+  letter-spacing: var(--display-tracking);
 }
 
-/* ---- a face ---------------------------------------------------------
-   Square, because every avatar here is produced by lib/wall's shrink at
-   exactly 1:1 — the crop happens on the way in, so nothing has to be
-   object-fit back into shape on the way out. */
-.face {
+/* ---- the 2010s box and the 2010s button --------------------------- */
+.flutter .card {
+  padding: var(--space-4);
+  background: var(--paper-2);
+  border: 1px solid #CBD2D9; border-radius: var(--f-round);
+  box-shadow: 0 1px 2px rgb(32 36 47 / 0.08);
+}
+
+.flutter .btn {
+  padding: 0.4rem 0.85rem; cursor: pointer;
+  color: #3B4350;
+  background: linear-gradient(#FFF, #EDF0F3);
+  border: 1px solid #C3CAD2; border-radius: var(--f-round);
+  box-shadow: inset 0 1px 0 #FFF, 0 1px 1px rgb(32 36 47 / 0.07);
+  font-family: inherit; font-size: 0.82rem; letter-spacing: 0.01em;
+}
+.flutter .btn:hover:not(:disabled) { background: linear-gradient(#FFF, #E3E8ED); }
+.flutter .btn:active:not(:disabled) { box-shadow: inset 0 2px 3px rgb(32 36 47 / 0.14); }
+.flutter .btn:disabled { opacity: 0.5; cursor: default; }
+.flutter .btn:focus-visible { outline: 2px solid var(--f-red); outline-offset: 1px; }
+
+.flutter .btn-go {
+  color: #FFF; border-color: var(--f-red-deep);
+  background: linear-gradient(#D45050, var(--f-red));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 1px 1px rgb(32 36 47 / 0.12);
+}
+.flutter .btn-go:hover:not(:disabled) { background: linear-gradient(#C83C3C, var(--f-red-deep)); }
+
+.flutter .btn-mod {
+  color: #FFF; border-color: var(--f-mod-deep);
+  background: linear-gradient(#4A97D2, var(--f-mod));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 1px 1px rgb(32 36 47 / 0.12);
+}
+.flutter .btn-mod:hover { background: linear-gradient(#3F8BC6, var(--f-mod-deep)); }
+.flutter .btn-mod.is-on { background: linear-gradient(#3F8BC6, var(--f-mod-deep)); }
+
+/* ---- a face -------------------------------------------------------- */
+.flutter .face {
   flex: none; display: grid; place-items: center;
-  width: 2.5rem; height: 2.5rem;
-  background: var(--wash); border: 1px solid var(--rule);
+  width: 2.75rem; height: 2.75rem;
+  background: #DFE4E9; border: 1px solid #CBD2D9; border-radius: var(--f-round);
   object-fit: cover;
 }
-.face-lg { width: 4rem; height: 4rem; }
-.face.is-blank {
-  color: var(--ink-3);
-  font-family: var(--font-label); font-weight: var(--label-weight);
-  font-size: 1rem; letter-spacing: 0;
+.flutter .face-lg { width: 4.25rem; height: 4.25rem; }
+.flutter .face.is-blank { color: #8D96A3; font-size: 1.25rem; }
+.flutter .face-lg.is-blank { font-size: 1.9rem; }
+
+/* ---- names --------------------------------------------------------- */
+.names { display: inline-flex; flex-direction: column; line-height: 1.2; }
+.names-display {
+  display: flex; align-items: center; gap: 5px;
+  color: var(--ink); font-size: 0.95rem; font-weight: 500;
 }
-.face-lg.is-blank { font-size: 1.6rem; }
+.names-at { color: #8D96A3; font-size: 0.74rem; }
 
 .mod-tag {
-  padding: 1px 5px;
-  background: var(--accent); color: #FFF;
-  font-family: var(--font-mono); font-size: 0.56rem;
-  letter-spacing: 0.1em; text-transform: uppercase;
+  padding: 1px 5px; border-radius: 3px;
+  /* The rainbow lives here now: one mark that says "this person can do
+     the things in the coloured buttons", rather than a ring round every
+     one of them. */
+  background: linear-gradient(95deg,
+    #E0504F, #E08B3E, #D9C53C, #4FBF68, #4FA8D9, #7A5BD6, #D14FAF);
+  color: #FFF; text-shadow: 0 1px 1px rgb(0 0 0 / 0.25);
+  font-size: 0.58rem; letter-spacing: 0.06em;
 }
 
-/* ---- the door ------------------------------------------------------ */
-.door {
-  display: grid; gap: var(--space-3);
-  max-width: 24rem; padding: var(--space-4);
-  background: var(--paper-2); border: 1px solid var(--rule);
+/* ---- fields -------------------------------------------------------- */
+.flutter .field { display: grid; gap: 3px; }
+.flutter .field > span { color: #7A838F; font-size: 0.72rem; }
+.flutter .field input:not([type="file"]),
+.flutter textarea {
+  padding: 0.45rem 0.6rem;
+  background: #FFF; color: var(--ink);
+  border: 1px solid #C3CAD2; border-radius: var(--f-round);
+  box-shadow: inset 0 1px 2px rgb(32 36 47 / 0.07);
+  font-family: inherit; font-size: 0.88rem;
 }
+.flutter textarea { width: 100%; line-height: 1.45; resize: vertical; }
+.flutter .field input:focus-visible, .flutter textarea:focus-visible {
+  outline: 0; border-color: var(--f-red);
+  box-shadow: inset 0 1px 2px rgb(32 36 47 / 0.07), 0 0 0 3px rgb(196 48 48 / 0.16);
+}
+/* The masked-but-not-a-password box. See components/Wall. */
+.flutter .hush { -webkit-text-security: disc; letter-spacing: 0.1em; }
+.flutter .field-file { display: flex; align-items: center; gap: var(--space-3); }
+.flutter .field-file input[type="file"] { font-family: inherit; font-size: 0.74rem; min-width: 0; }
 
-.door-tabs { display: flex; gap: 0; margin-bottom: var(--space-2); }
-.door-tab {
-  padding: 0.4rem 0.8rem; cursor: pointer;
-  background: none; border: 1px solid var(--rule); border-right-width: 0;
-  color: var(--ink-3);
-  font-family: var(--font-label); font-weight: var(--label-weight);
-  font-size: 0.6rem; letter-spacing: 0.14em; text-transform: uppercase;
-}
-.door-tab:last-child { border-right-width: 1px; }
-.door-tab.is-here { background: var(--ink); color: var(--paper-2); border-color: var(--ink); }
-
-.field { display: grid; gap: 4px; }
-.field > span {
-  color: var(--ink-3);
-  font-family: var(--font-label); font-weight: var(--label-weight);
-  font-size: 0.58rem; letter-spacing: 0.14em; text-transform: uppercase;
-}
-.field input[type="email"],
-.field input[type="password"],
-.field input[type="text"],
-.field input:not([type]) {
-  padding: 0.5rem 0.6rem;
-  background: var(--bg); color: var(--ink);
-  border: 1px solid var(--rule); border-radius: var(--radius-lg);
-  font: inherit; font-size: var(--step--1);
-}
-.field input:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
-.field-file { display: flex; align-items: center; gap: var(--space-3); }
-.field-file input[type="file"] { font-size: 0.68rem; color: var(--ink-2); min-width: 0; }
-
-.door-go {
+.flutter .row {
   margin: 0; max-width: none;
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3);
 }
-.door-said { font-size: var(--step--1); color: var(--accent-deep); }
+.oops { margin: 0; color: #B3261E; font-size: 0.78rem; }
+.quiet { margin: 0; color: #8D96A3; font-size: 0.82rem; }
+.count { color: #A6AEB9; font-size: 0.74rem; }
+.flutter .tiny {
+  padding: 0; background: none; border: 0; cursor: pointer;
+  color: var(--f-red); font-family: inherit; font-size: inherit;
+  text-decoration: underline;
+}
 
-/* ---- me ------------------------------------------------------------ */
+/* ---- the door and me ----------------------------------------------- */
+.door {
+  display: grid; gap: var(--space-3);
+  max-width: 23rem; padding: var(--space-4);
+  background: var(--paper-2);
+  border: 1px solid #CBD2D9; border-radius: var(--f-round);
+  box-shadow: 0 1px 2px rgb(32 36 47 / 0.08);
+}
+.door-tabs { display: flex; }
+.door-tab {
+  padding: 0.35rem 0.8rem; cursor: pointer;
+  background: linear-gradient(#FFF, #EDF0F3);
+  border: 1px solid #C3CAD2; border-right-width: 0;
+  color: #7A838F; font-family: inherit; font-size: 0.8rem;
+}
+.door-tab:first-child { border-radius: var(--f-round) 0 0 var(--f-round); }
+.door-tab:last-child { border-right-width: 1px; border-radius: 0 var(--f-round) var(--f-round) 0; }
+.door-tab.is-here {
+  color: #FFF; border-color: var(--f-red-deep);
+  background: linear-gradient(#D45050, var(--f-red));
+}
+
 .mine {
   display: grid; align-items: center; gap: var(--space-3) var(--space-4);
   grid-template-columns: auto 1fr auto;
-  padding: var(--space-4);
-  background: var(--paper-2); border: 1px solid var(--rule);
 }
 .mine-who { min-width: 0; }
-.mine-name {
-  margin: 0; display: flex; align-items: center; gap: var(--space-2);
-  color: var(--ink); font-size: var(--step-0);
-}
-.mine-bio { margin: 2px 0 0; font-size: var(--step--1); color: var(--ink-2); }
-.mine-acts { margin: 0; max-width: none; display: flex; gap: var(--space-2); }
+.mine-bio { margin: 3px 0 0; font-size: 0.82rem; color: #5C6572; }
 .mine-edit {
-  grid-column: 1 / -1;
-  display: grid; gap: var(--space-3);
-  padding-top: var(--space-4); border-top: 1px solid var(--rule);
+  grid-column: 1 / -1; display: grid; gap: var(--space-3);
+  padding-top: var(--space-4); border-top: 1px solid #E2E7EC;
 }
 
-/* ---- saying something ---------------------------------------------- */
 .sayer { display: grid; gap: var(--space-3); max-width: 34rem; }
-.sayer textarea, .said-edit textarea {
-  width: 100%; padding: 0.6rem 0.7rem;
-  background: var(--paper-2); color: var(--ink);
-  border: 1px solid var(--rule); border-radius: var(--radius-lg);
-  font: inherit; font-size: var(--step--1); line-height: 1.5;
-  resize: vertical;
+.sayer .row { justify-content: flex-end; }
+
+/* ---- the timeline --------------------------------------------------- */
+.floots { list-style: none; margin: 0; padding: 0; max-width: 34rem; }
+
+.floot {
+  display: flex; gap: var(--space-3); align-items: flex-start;
+  padding: var(--space-4);
+  background: var(--paper-2);
+  border: 1px solid #CBD2D9; border-top-width: 0;
 }
-.sayer textarea:focus-visible, .said-edit textarea:focus-visible {
-  outline: 2px solid var(--accent); outline-offset: -1px;
-}
+.floot:first-child { border-top-width: 1px; border-radius: var(--f-round) var(--f-round) 0 0; }
+.floot:last-child { border-radius: 0 0 var(--f-round) var(--f-round); }
+.floot:only-child { border-radius: var(--f-round); }
+.floot:hover { background: #FAFBFC; }
 
-/* ---- the thread ----------------------------------------------------- */
-.saids { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
-
-.said { display: flex; gap: var(--space-3); align-items: flex-start; }
-.said-body { min-width: 0; flex: 1 1 auto; }
-
-.said-head {
-  margin: 0 0 2px; max-width: none;
+.floot-body { min-width: 0; flex: 1 1 auto; }
+.floot-head {
+  margin: 0; max-width: none;
   display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2);
 }
-.said-name { color: var(--ink); font-size: var(--step--1); font-weight: 500; }
-.said-when, .said-edited {
-  color: var(--ink-3);
-  font-family: var(--font-mono); font-size: 0.62rem;
-}
-/* The disclosure, not a decoration — see the note in supabase/schema.sql
-   on why a moderator's rewrite says so. */
-.said-edited { color: var(--accent-deep); }
+.floot-when { color: #A6AEB9; font-size: 0.72rem; }
+/* The disclosure, not a decoration — see supabase/schema.sql. */
+.floot-edited { color: #B3261E; font-size: 0.72rem; }
+.floot-did { margin: 3px 0 0; color: #8D96A3; font-size: 0.74rem; }
 
-.said-text {
-  margin: 0; max-width: 34rem;
-  color: var(--ink-2); font-size: var(--step--1); line-height: 1.5;
+.floot-text {
+  margin: 5px 0 0; max-width: none;
+  color: #3B4350; font-size: 0.92rem; line-height: 1.5;
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
-.said-edit { display: grid; gap: var(--space-2); max-width: 34rem; }
+.floot-edit { display: grid; gap: var(--space-2); margin-top: var(--space-2); }
 
-.said-acts { margin: var(--space-2) 0 0; max-width: none; display: flex; gap: var(--space-3); }
-.said-act {
+/* The floot inside a refloot. */
+.quoted {
+  display: flex; gap: var(--space-3); align-items: flex-start;
+  margin: var(--space-3) 0 0; padding: var(--space-3);
+  border: 1px solid #DCE1E6; border-radius: var(--f-round);
+  background: #F7F9FA;
+}
+.quoted .face { width: 1.75rem; height: 1.75rem; }
+.quoted-body { display: grid; gap: 2px; min-width: 0; }
+.quoted-text {
+  color: #5C6572; font-size: 0.85rem; line-height: 1.45;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+
+/* ---- the actions under a floot --------------------------------------- */
+.floot-acts {
+  margin: var(--space-3) 0 0; max-width: none;
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4);
+}
+.act {
+  display: inline-flex; align-items: center; gap: 4px;
   padding: 0; cursor: pointer;
-  background: none; border: 0; color: var(--ink-3);
-  font-family: var(--font-label); font-weight: var(--label-weight);
-  font-size: 0.58rem; letter-spacing: 0.12em; text-transform: uppercase;
+  background: none; border: 0; color: #8D96A3;
+  font-family: inherit; font-size: 0.78rem;
   transition: color var(--dur-ui) var(--ease-out);
 }
-.said-act:hover, .said-act:focus-visible { color: var(--accent); }
-.said-act.is-drop:hover, .said-act.is-drop:focus-visible { color: var(--accent-deep); }
+.act b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.act:hover:not(:disabled) { color: var(--f-red); }
+.act:disabled { opacity: 0.45; cursor: default; }
+.act:focus-visible { outline: 2px solid var(--f-red); outline-offset: 2px; }
+.act.is-on, .act-like.is-on { color: var(--f-red-deep); }
+.act-like:hover:not(:disabled) { color: var(--f-red); }
+.act-refloot:hover:not(:disabled) { color: #2F9E5F; }
+.act-drop:hover:not(:disabled) { color: #B3261E; }
 
-/* ---- the desk ------------------------------------------------------- */
-.desk { display: grid; gap: var(--space-3); }
-.desk-head { margin: 0; max-width: none; display: flex; align-items: center; gap: var(--space-3); }
-
-.desk-list {
-  list-style: none; margin: 0; padding: 0;
-  border: 1px solid var(--rule); background: var(--paper-2);
+/* ---- discord mod mode ------------------------------------------------ */
+.desk {
+  list-style: none; margin: 0; padding: 0; max-width: 34rem;
+  background: var(--paper-2);
+  border: 1px solid #CBD2D9; border-radius: var(--f-round);
+  overflow: hidden;
 }
 .desk-row {
   display: grid; align-items: center; gap: var(--space-3);
   grid-template-columns: auto 1fr auto;
   padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px solid #E2E7EC;
 }
 .desk-row:last-child { border-bottom: 0; }
-.desk-who {
-  min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2);
-}
-.desk-bio { color: var(--ink-3); font-size: 0.68rem; }
+.desk-who { min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-3); }
+.desk-bio { color: #8D96A3; font-size: 0.76rem; }
 .desk-acts { display: flex; gap: var(--space-3); }
 .desk-edit {
-  grid-column: 1 / -1;
-  display: grid; gap: var(--space-3);
-  padding-top: var(--space-3); border-top: 1px solid var(--rule);
+  grid-column: 1 / -1; display: grid; gap: var(--space-3);
+  padding-top: var(--space-3); border-top: 1px solid #E2E7EC;
 }
-
-.wall-quiet { margin: 0; font-size: var(--step--1); color: var(--ink-3); }
-.wall-trouble { margin: 0; font-size: var(--step--1); color: var(--accent-deep); }
 
 @media (max-width: 46rem) {
   .mine, .desk-row { grid-template-columns: auto 1fr; }
-  .mine-acts, .desk-acts { grid-column: 1 / -1; }
+  .mine .row, .desk-acts { grid-column: 1 / -1; }
+}
+
+/* The whole room behind the portrait, in lower case and in one face.
+   
+   `--font-mono` is redefined rather than every rule that uses it being
+   hunted down: the album folios, the page counts and the timestamps all
+   read it, and on this page the distinction it carries elsewhere — mono
+   means measured — is not one anybody is making. One line instead of
+   seven, and a new folio added later inherits it without being told. */
+.friends {
+  --font-mono: var(--font-display);
+  font-family: var(--font-display);
+  text-transform: lowercase;
+}
+
+/* ---- dms -------------------------------------------------------------
+   Two columns: who, and the conversation. One column on a phone, where
+   there is no room for a list beside a thread. */
+.dms {
+  display: grid; gap: 0; max-width: 34rem;
+  background: var(--paper-2);
+  border: 1px solid #CBD2D9; border-radius: var(--f-round);
+  overflow: hidden;
+}
+
+
+.dms-pick {
+  width: 100%; display: flex; align-items: center; gap: var(--space-3);
+  padding: var(--space-3) var(--space-4); cursor: pointer;
+  text-align: left; background: none; border: 0;
+  border-bottom: 1px solid #E2E7EC;
+  font-family: inherit;
+}
+.dms-pick:hover { background: #F7F9FA; }
+.dms-pick.is-here { background: color-mix(in srgb, var(--f-red) 8%, transparent); }
+.dms-pick .face { width: 2rem; height: 2rem; }
+.dms-pick-who { display: grid; gap: 1px; min-width: 0; }
+
+.dms-thread { display: grid; gap: var(--space-3); align-content: start; padding: var(--space-4); }
+.dms-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+
+.dm {
+  justify-self: start; max-width: 85%;
+  display: grid; gap: 2px;
+  padding: 0.45rem 0.7rem;
+  background: #EEF1F4; border-radius: var(--f-round);
+}
+/* Mine on the right, in the accent — the one layout convention every
+   messaging app has agreed on, so it needs no explaining. */
+.dm.is-mine {
+  justify-self: end;
+  background: linear-gradient(#D45050, var(--f-red)); color: #FFF;
+}
+.dm-body { font-size: 0.88rem; line-height: 1.4; overflow-wrap: anywhere; }
+.dm-when { font-size: 0.66rem; opacity: 0.65; }
+.dms-thread .row input { flex: 1 1 10rem; min-width: 0; }
+
+@media (max-width: 46rem) {
+  .dms-pickers { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* The mandatory mark, and the asides beside a label. */
+.flutter .req { color: var(--f-red); font-weight: 600; }
+.flutter .field > span i { font-style: normal; color: #A6AEB9; }
+/* The one aside that is a warning rather than a hint: a username cannot be
+   undone, so it is worth reading before the field below it is filled in. */
+.flutter .field > span i.warn { color: var(--f-red); }
+
+/* The hold-to-look eye, inside the field rather than beside it, so the
+   control belongs to the box it reveals. */
+.secret { position: relative; display: block; }
+.secret .hush { width: 100%; padding-right: 2.4rem; }
+.secret.is-shown .hush { -webkit-text-security: none; letter-spacing: 0; }
+
+.eye {
+  position: absolute; right: 1px; top: 1px; bottom: 1px;
+  display: grid; place-items: center;
+  width: 2.2rem; padding: 0; cursor: pointer;
+  background: none; border: 0; color: #A6AEB9;
+  border-radius: 0 var(--f-round) var(--f-round) 0;
+  transition: color var(--dur-ui) var(--ease-out);
+  /* The browser's own text selection fires on a long press and puts a
+     highlight over the glyph you are holding. */
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+}
+.eye:hover, .secret.is-shown .eye { color: var(--f-red); }
+.eye:focus-visible { outline: 2px solid var(--f-red); outline-offset: -2px; }
+
+/* Me, at the right-hand end of the row.
+   
+   `margin-left: auto` rather than a spacer element, so when the row wraps
+   on a narrow screen the chip drops to its own line instead of leaving a
+   stretched gap behind. */
+.me-chip, .me-chip-quiet { margin-left: auto; }
+
+.me-chip {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: 3px 0.6rem 3px 3px; cursor: pointer;
+  background: var(--paper-2);
+  border: 1px solid #C3CAD2; border-radius: 999px;
+  box-shadow: 0 1px 1px rgb(32 36 47 / 0.06);
+  font-family: inherit;
+  transition: border-color var(--dur-ui) var(--ease-out);
+}
+.me-chip:hover, .me-chip.is-here { border-color: var(--f-red); }
+.me-chip.is-here { background: color-mix(in srgb, var(--f-red) 7%, var(--paper-2)); }
+.me-chip:focus-visible { outline: 2px solid var(--f-red); outline-offset: 2px; }
+.me-chip .face { width: 1.85rem; height: 1.85rem; border-radius: 999px; }
+.me-chip-name { color: var(--ink); font-size: 0.85rem; }
+.me-chip-quiet { font-size: 0.8rem; }
+
+/* What the page says is lower case; what people wrote is theirs.
+   
+   The transform on .friends is the page's own voice — labels, buttons,
+   headings, the chrome. It had no business reaching a display name, a bio
+   or a floot, which are somebody's own words and should come out in the
+   case they were typed in. Case-insensitivity belongs at sign-in, where it
+   is a kindness, and nowhere else.
+   
+   Inputs are in here too: a field that shows your capitals as lower case
+   while you type them is telling you it will not keep them. */
+.flutter .names-display,
+.flutter .names-at,
+.flutter .me-chip-name,
+.flutter .mine-bio,
+.flutter .desk-bio,
+.flutter .floot-text,
+.flutter .quoted-text,
+.flutter .dm-body,
+.flutter input,
+.flutter textarea {
+  text-transform: none;
+}
+
+/* The box that opens under a floot when you press refloot. */
+.quoting { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
+
+/* ---- a floot, clicked into ------------------------------------------
+   Ruled off and indented from the floot it belongs to, so a card that has
+   grown still reads as one thing rather than as a run of new cards. */
+.inside {
+  display: grid; gap: var(--space-4);
+  margin-top: var(--space-3); padding-top: var(--space-3);
+  border-top: 1px solid #E2E7EC;
+}
+
+.inside-head {
+  display: block;
+  color: #A6AEB9; font-size: 0.68rem; letter-spacing: 0.06em;
+}
+
+.inside-faces {
+  list-style: none; margin: var(--space-2) 0 0; padding: 0;
+  display: flex; flex-wrap: wrap; gap: var(--space-3);
+}
+.inside-faces li { display: flex; align-items: center; gap: 5px; }
+.inside-faces .face { width: 1.5rem; height: 1.5rem; border-radius: 999px; }
+.inside-name { color: #5C6572; font-size: 0.76rem; text-transform: none; }
+
+.inside-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-3); }
+.inside-list .said { display: flex; gap: var(--space-3); align-items: flex-start; }
+.inside-list .face { width: 1.85rem; height: 1.85rem; }
+.inside-list .floot-text { font-size: 0.85rem; }
+.inside-talk .quoting { margin-top: var(--space-3); }
+
+.act-open.is-on { color: var(--f-red-deep); }
+
+/* The default silhouette fills whatever box it is dropped into. */
+.nobody { display: block; width: 100%; height: 100%; }
+.flutter .face.is-blank { padding: 0; overflow: hidden; }
+
+/* ---- the friend graph ------------------------------------------------
+   Hairlines and one red. The rest of this page is a 2010s pastiche; the
+   graph is not, because a bevelled node is a node you cannot read. */
+.network { display: grid; gap: var(--space-4); }
+
+.graph {
+  margin: 0; padding: var(--space-4);
+  background: var(--paper-2);
+  border: 1px solid #CBD2D9; border-radius: var(--f-round);
+  display: grid; justify-items: center; gap: var(--space-2);
+}
+.graph svg { width: min(22rem, 100%); height: auto; }
+.graph-bare { padding: var(--space-4); }
+
+.graph-edge {
+  stroke: #B9C1CA; stroke-width: 1;
+  transition: stroke var(--dur-ui) var(--ease-out), opacity var(--dur-ui) var(--ease-out);
+}
+.graph-edge.is-on { stroke: var(--f-red); stroke-width: 1.8; }
+
+.graph-node { cursor: pointer; }
+.graph-node:focus { outline: none; }
+.graph-ring {
+  fill: var(--paper-2); stroke: #CBD2D9; stroke-width: 1;
+  transition: stroke var(--dur-ui) var(--ease-out);
+}
+.graph-node:hover .graph-ring,
+.graph-node:focus-visible .graph-ring,
+.graph-node.is-lit .graph-ring { stroke: var(--f-red); stroke-width: 2; }
+.graph-node.is-dim { opacity: 0.25; }
+.graph-node { transition: opacity var(--dur-ui) var(--ease-out); }
+
+.graph-label {
+  fill: #5C6572; font-family: var(--font-display); font-size: 10px;
+  text-transform: none;
+}
+.graph-node.is-lit .graph-label { fill: var(--f-red-deep); }
+
+/* ---- add friend ------------------------------------------------------
+   A boxed, hollow red button for the one action on the row that does
+   something; plain red text for the states that are only a report. */
+.ask {
+  display: inline-block;
+  padding: 0.4rem 0.9rem;
+  background: none;
+  border: 1.5px solid var(--f-red); border-radius: var(--f-round);
+  color: var(--f-red);
+  font-family: inherit; font-size: 0.82rem;
+  cursor: pointer;
+  transition: background-color var(--dur-ui) var(--ease-out), color var(--dur-ui) var(--ease-out);
+}
+button.ask:hover { background: var(--f-red); color: #FFF; }
+.ask:focus-visible { outline: 2px solid var(--f-red); outline-offset: 2px; }
+
+/* "asked" is a report, but it is still in a box: it is the counterpart of
+   the button it replaced and sits in the same slot. */
+.ask.is-waiting { cursor: default; border-style: dashed; }
+
+/* No box at all. "already friends" is not an offer, and a border round it
+   reads as something you can press. */
+.ask.is-plain {
+  padding-inline: 0; border: 0; border-radius: 0;
+  background: none; color: var(--f-red);
+}
+button.ask.is-plain:hover { background: none; color: var(--f-red-deep); text-decoration: underline; }
+
+.desk-row.is-lit { background: color-mix(in srgb, var(--f-red) 6%, transparent); }
+
+/* ---- dms that do not grow for ever ----------------------------------
+   The thread was as tall as its contents, so a long conversation pushed
+   the composer off the bottom of the page and the whole panel kept
+   growing. Capped, and the list scrolls inside it. */
+.dms-thread { max-height: 26rem; }
+.dms-list { overflow-y: auto; max-height: 20rem; overscroll-behavior: contain; padding-right: 2px; }
+
+
+/* An unanswered request: the line exists because somebody asked, and it is
+   not solid because nobody has answered. */
+.graph-edge.is-asked { stroke-dasharray: 4 4; stroke: #C2C9D1; }
+.graph-edge.is-asked.is-on { stroke: var(--f-red); stroke-width: 1.4; }
+
+/* ---- karma, under the face ------------------------------------------ */
+.floot-left { display: grid; justify-items: center; gap: var(--space-2); }
+
+.karma { display: grid; justify-items: center; gap: 1px; }
+.karma .arrow {
+  padding: 0 4px; cursor: pointer; line-height: 1;
+  background: none; border: 0; color: #B9C1CA;
+  font-family: inherit; font-size: 0.7rem;
+  transition: color var(--dur-ui) var(--ease-out);
+}
+.karma .arrow:hover:not(:disabled) { color: var(--f-red); }
+.karma .arrow:disabled { opacity: 0.4; cursor: default; }
+.karma .arrow.is-up { color: var(--f-red); }
+.karma .arrow.is-down { color: var(--f-mod); }
+
+.karma-n {
+  padding: 0 3px; cursor: pointer;
+  background: none; border: 0; color: #5C6572;
+  font-family: inherit; font-size: 0.86rem; font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  transition: color var(--dur-ui) var(--ease-out);
+}
+.karma-n:hover, .karma-n.is-on { color: var(--f-red); }
+
+.fudge { display: grid; gap: var(--space-2); max-width: 16rem; }
+
+/* ---- the graph legend ----------------------------------------------- */
+.graph { position: relative; }
+/* The legend and the draw toggle share the corner, stacked. */
+.graph-corner {
+  position: absolute; top: var(--space-3); right: var(--space-3);
+  display: grid; gap: var(--space-2); justify-items: end;
+}
+.graph-key {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; gap: 3px; justify-items: start;
+}
+.graph-corner .btn-mod { font-size: 0.72rem; padding: 0.3rem 0.6rem; }
+.graph-key li {
+  display: flex; align-items: center; gap: 6px;
+  color: #A6AEB9; font-size: 0.68rem;
+}
+.graph-key svg { width: 26px; height: 2px; overflow: visible; }
+.graph-key line { stroke: #B9C1CA; stroke-width: 1.4; }
+
+/* ---- lock page, under the name -------------------------------------- */
+.lockup { margin: 0 0 var(--space-5); max-width: none; }
+.lock-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 0.4rem 0.8rem; cursor: pointer;
+  background: none; border: 1px solid var(--rule); color: var(--ink-2);
+  font-family: var(--font-label); font-weight: var(--label-weight);
+  font-size: 0.62rem; letter-spacing: 0.16em; text-transform: uppercase;
+  transition: color var(--dur-ui) var(--ease-out), border-color var(--dur-ui) var(--ease-out);
+}
+.lock-btn:hover, .lock-btn:focus-visible { color: var(--accent); border-color: var(--accent); }
+.lock-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* The two-room bar uses the site bar's classes, so its labels are buttons
+   wearing a link's clothes. Everything a button brings by default and a
+   link does not has to come off. */
+.menu-link {
+  appearance: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+/* While the name is travelling between the front page and the corner it is
+   not a target. See components/Brand for the measurement behind this: the
+   shrinking box covers the middle of the screen for most of the journey,
+   and a click on it is a click on a link back to where you came from. */
+.brand.is-moving { pointer-events: none; }
+
+/* ---- the karma pop-up ------------------------------------------------
+   The overlay renders through a portal into <body>, so none of the page's
+   font or lower case reaches it by inheritance. This is that inheritance,
+   declared rather than borrowed — and without .flutter's own margin and
+   rule, which belong to a section and not to a dialog. */
+.flutter-pop {
+  --f-red: #C43030;
+  --f-red-deep: #A52323;
+  --f-mod: #2B7BB9;
+  --f-mod-deep: #1F5C8B;
+  --f-round: 7px;
+  font-family: var(--font-display);
+  text-transform: lowercase;
+  display: grid; gap: var(--space-4);
+}
+.flutter-pop .names-display,
+.flutter-pop .names-at,
+.flutter-pop input,
+.flutter-pop textarea { text-transform: none; }
+
+/* Two boxes, side by side, each a list of its own. One list with marks
+   against it would answer "who voted"; the question people have is "who
+   thought this was bad", and that is a box. */
+.pop-votes {
+  display: grid; gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+}
+.pop-box {
+  padding: var(--space-3);
+  border: 1px solid #CBD2D9; border-radius: var(--f-round);
+  background: var(--paper-2);
+}
+.pop-head { display: block; margin-bottom: var(--space-2); color: #7A838F; font-size: 0.72rem; }
+.pop-box .quiet { font-size: 0.78rem; }
+
+.pop-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.pop-list li { display: flex; align-items: center; gap: var(--space-2); }
+/* Small. A face beside a name in a list is an identifier, not a portrait —
+   the default 2.75rem made four voters fill the dialog. */
+.pop-list .face { width: 1.6rem; height: 1.6rem; border-radius: 999px; }
+.pop-list .names-display { font-size: 0.82rem; }
+.pop-list .names-at { font-size: 0.68rem; }
+
+.flutter-pop .field { display: grid; gap: 3px; }
+.flutter-pop .field > span { color: #7A838F; font-size: 0.72rem; }
+.flutter-pop input {
+  padding: 0.45rem 0.6rem; max-width: 9rem;
+  background: #FFF; color: var(--ink);
+  border: 1px solid #C3CAD2; border-radius: var(--f-round);
+  font-family: inherit; font-size: 0.88rem;
+}
+.flutter-pop .btn, .flutter-pop .btn-mod {
+  padding: 0.4rem 0.85rem; cursor: pointer; color: #FFF;
+  border: 1px solid var(--f-mod-deep); border-radius: var(--f-round);
+  background: linear-gradient(#4A97D2, var(--f-mod));
+  font-family: inherit; font-size: 0.82rem;
+}
+.flutter-pop .row { margin: 0; max-width: none; display: flex; gap: var(--space-3); align-items: center; }
+.flutter-pop .fudge { display: grid; gap: var(--space-2); }
+
+/* ---- moderator controls, where the thing they act on is -------------- */
+.mod-acts {
+  display: inline-flex; align-items: center; gap: var(--space-3);
+  padding-right: var(--space-3);
+  border-right: 1px solid #DCE1E6;
+}
+
+/* ---- dms ------------------------------------------------------------- */
+.dm-who { font-size: 0.66rem; opacity: 0.7; }
+.dm-acts { display: flex; gap: var(--space-3); margin-top: 2px; }
+.dm.is-mine .dm-acts .act, .dm.is-mine .dm-when { color: rgb(255 255 255 / 0.78); }
+.dm.is-mine .dm-acts .act:hover { color: #FFF; }
+.dms-list textarea {
+  width: 100%; padding: 0.4rem 0.5rem;
+  border: 1px solid #C3CAD2; border-radius: var(--f-round);
+  font-family: inherit; font-size: 0.85rem;
+}
+
+/* ---- every friendship, for a moderator ------------------------------ */
+.bonds {
+  display: grid; gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--paper-2);
+  border: 1px solid #CBD2D9; border-radius: var(--f-round);
+}
+.bonds-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.bonds-list li {
+  display: grid; align-items: center; gap: var(--space-3);
+  grid-template-columns: 1fr auto auto;
+  padding: 4px 0; border-bottom: 1px solid #EDF0F3;
+}
+.bonds-list li:last-child { border-bottom: 0; }
+.bonds-pair { color: var(--ink); font-size: 0.85rem; text-transform: none; }
+.bonds-arrow { color: #A6AEB9; padding-inline: 5px; }
+
+.bonds-make {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+  padding-top: var(--space-3); border-top: 1px solid #E2E7EC;
+}
+.bonds-make select {
+  padding: 0.35rem 0.5rem;
+  background: #FFF; color: var(--ink);
+  border: 1px solid #C3CAD2; border-radius: var(--f-round);
+  font-family: inherit; font-size: 0.8rem;
+}
+
+/* ---- from and to ----------------------------------------------------
+   Two columns offering every combination there is, rather than a list of
+   the conversations that happen to exist already. Each scrolls on its own
+   so a long roll of people does not make the panel tall. */
+.dms-pickers {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0; border-bottom: 1px solid #E2E7EC;
+}
+.dms-pickers > div { min-width: 0; padding: var(--space-3); }
+.dms-pickers > div:first-child { border-right: 1px solid #E2E7EC; }
+.dms-col {
+  list-style: none; margin: var(--space-2) 0 0; padding: 0;
+  max-height: 11rem; overflow-y: auto; overscroll-behavior: contain;
+}
+.dms-col .dms-pick { border-bottom: 0; padding: 4px 6px; border-radius: var(--f-round); }
+.dms-col .face { width: 1.6rem; height: 1.6rem; border-radius: 999px; }
+.dms-col .names-display { font-size: 0.8rem; }
+.dms-col .names-at { font-size: 0.66rem; }
+
+/* ---- the picked edge ------------------------------------------------- */
+.graph-hit { stroke: transparent; stroke-width: 14; cursor: pointer; }
+.graph-edge.is-picked { stroke: var(--f-red); stroke-width: 2.4; }
+.bonds-one {
+  margin: 0; max-width: none;
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3);
+}
+
+/* The selected person. Nodes are always clickable now — the drawing mode
+   that needed a crosshair is gone. */
+.graph-node.is-first .graph-ring { stroke: var(--f-red); stroke-width: 2.6; }
+.graph-node.is-first .graph-label { fill: var(--f-red-deep); }
+
+/* One picker instead of two: no divider, and the column takes the width. */
+.dms-pickers.is-one { grid-template-columns: minmax(0, 1fr); }
+.dms-pickers.is-one > div { border-right: 0; }
+
+/* The person bar carries a face and a name, so it needs the row to breathe
+   a little more than an edge's two words did. */
+.bonds-one .face { width: 1.8rem; height: 1.8rem; border-radius: 999px; }
+.bonds-make .pop-head { margin: 0; }
+
+/* The person bar carries a face and a name, so it needs the row to breathe
+   a little more than an edge's two words did. */
+.bonds-one .face { width: 1.8rem; height: 1.8rem; border-radius: 999px; }
+.bonds-make .pop-head { margin: 0; }
+
+/* ---- moderator buttons ----------------------------------------------
+   The same rainbow as the flag, on every one of them. One look for "only a
+   moderator can press this", matching the badge that says who that is.
+
+   What it costs, said once: delete user now looks exactly like promote,
+   and one of those is a toggle while the other cascades to somebody's
+   floots, comments, votes and messages and cannot be undone. The confirm
+   on it is the only thing left standing between a mis-click and that, so
+   it stays. */
+.modbtn {
+  padding: 0.25rem 0.65rem; cursor: pointer;
+  border: 0; border-radius: var(--f-round);
+  color: #FFF; text-shadow: 0 1px 1px rgb(0 0 0 / 0.3);
+  background: linear-gradient(95deg,
+    #E0504F, #E08B3E, #D9C53C, #4FBF68, #4FA8D9, #7A5BD6, #D14FAF);
+  font-family: inherit; font-size: 0.72rem; line-height: 1.4;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22);
+  transition: filter var(--dur-ui) var(--ease-out);
+}
+.modbtn:hover:not(:disabled) { filter: brightness(1.1) saturate(1.15); }
+.modbtn:disabled { opacity: 0.45; cursor: default; }
+.modbtn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.mod-acts {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  border-right: 0; padding-right: 0;
+}
+
+/* The two moderator forms keep a plain box; their buttons carry the
+   colour, and the blue "set"/"add" already says which they are. */
+.fudge, .bonds-make { display: grid; gap: var(--space-2); }
+.bonds-make { display: flex; flex-wrap: wrap; align-items: center; }
+
+/* The moderator's own switch, on their profile. */
+.modswitch {
+  grid-column: 1 / -1; margin: 0; max-width: none;
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3);
+  padding-top: var(--space-3); border-top: 1px solid #E2E7EC;
+}
+.modswitch label {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  color: var(--ink); font-size: 0.85rem;
+}
+.modswitch input { accent-color: #7A5BD6; }
+
+/* Where the people stop and the moderator's arithmetic begins. */
+.pop-split {
+  height: 0; margin: 2px 0;
+  border-top: 1px dashed #CBD2D9;
 }

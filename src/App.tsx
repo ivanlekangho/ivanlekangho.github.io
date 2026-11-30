@@ -164,7 +164,10 @@ export default function App() {
         </p>
       )}
       {asking && <Knock onClose={forget} />}
-      <Menu open={open} />
+      {/* The room behind the portrait has a bar of its own — gallery and
+          flutterer — so the site's five sections are not offered from
+          inside a page that is not part of them. See sections/Friends. */}
+      {pathname !== '/peepeepoopoo' && <Menu open={open} />}
       <Hashes />
       <ToTop />
       <main id="main" className={open ? 'page is-front' : 'page'}>

@@ -38,10 +38,29 @@ export default function Sheet({
   const box = useRef<HTMLDivElement>(null)
   const restore = useRef<Element | null>(null)
 
+  /* `onClose` through a ref, and the effect with no dependencies.
+   *
+   * IT USED TO DEPEND ON `onClose`, AND THAT WAS A REAL BUG. Every caller
+   * passes a fresh arrow — `onClose={() => setOpen(null)}` — so the
+   * identity changed on every render, the effect tore down and set up
+   * again, and `box.current.focus()` ran each time. A sheet with nothing
+   * to type in never showed it; the karma adjustment did, immediately:
+   * one character went in, the state change re-ran the effect, focus
+   * jumped from the input back to the dialog, and the next keystroke went
+   * nowhere. Reported as "won't let me type more than one character",
+   * which is exactly what it was.
+   *
+   * Mounting is a mount-time concern, so it belongs in an effect that
+   * runs once. The key handler needs the current callback, which is what
+   * the ref is for — one listener, never re-subscribed, always calling
+   * the latest. */
+  const bye = useRef(onClose)
+  bye.current = onClose
+
   useEffect(() => {
     restore.current = document.activeElement
     box.current?.focus()
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') bye.current() }
     document.addEventListener('keydown', onKey)
     /* The room normally owns the wheel; while a sheet is up it does not. */
     document.documentElement.setAttribute('data-sheet', '')
@@ -50,7 +69,7 @@ export default function Sheet({
       document.documentElement.removeAttribute('data-sheet')
       ;(restore.current as HTMLElement | null)?.focus?.()
     }
-  }, [onClose])
+  }, [])
 
   return createPortal(
     <div className="sheet-layer">

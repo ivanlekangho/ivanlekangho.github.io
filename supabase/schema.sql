@@ -47,7 +47,7 @@ begin
   insert into wall_people (id, username, bio, avatar)
   values (
     new.id,
-    lower(coalesce(new.raw_user_meta_data->>'username', 'someone')),
+    coalesce(nullif(trim(coalesce(new.raw_user_meta_data->>'username', '')), ''), 'someone'),
     coalesce(new.raw_user_meta_data->>'bio', ''),
     coalesce(new.raw_user_meta_data->>'avatar', '')
   );
@@ -106,11 +106,16 @@ drop policy if exists people_make   on wall_people;
 drop policy if exists people_change on wall_people;
 drop policy if exists people_remove on wall_people;
 
--- The wall is readable by anyone who got through the door on the site.
--- Note what is NOT in here: no email address and no password. Those are in
--- auth.users, which the anon key cannot reach.
+-- MEMBERS ONLY, and enforced here rather than by the page hiding things.
+-- Getting through the portrait and the word lets you see the albums; it
+-- does not let you read the wall or enumerate who is on it. Without a
+-- token these tables answer with nothing at all, so a crafted request gets
+-- the same silence the interface shows.
+--
+-- Note also what is not in here even for a member: no email address and no
+-- password. Those live in auth.users, which this key cannot reach.
 create policy people_read on wall_people
-  for select using (true);
+  for select using (auth.uid() is not null);
 
 create policy people_make on wall_people
   for insert with check (auth.uid() = id);
@@ -154,8 +159,11 @@ drop policy if exists notes_change on wall_notes;
 drop policy if exists notes_remove on wall_notes;
 
 create policy notes_read on wall_notes
-  for select using (true);
+  for select using (auth.uid() is not null);
 
+-- Your own floots only. Reflooting your own is allowed — asked for
+-- deliberately, and harmless: the unique index below still means you can
+-- do it once rather than filling the timeline with it.
 create policy notes_make on wall_notes
   for insert with check (auth.uid() = author);
 
@@ -202,7 +210,490 @@ create view wall_feed with (security_invoker = on) as
   left join wall_people e on e.id = n.edited_by
   order by n.posted desc;
 
-grant select on wall_feed to anon, authenticated;
+revoke select on wall_feed from anon;
+grant select on wall_feed to authenticated;
 
 -- Promoting the first moderator, for copying:
 --   update wall_people set is_mod = true where username = 'ivan';
+
+-- ============================================================
+-- flutterer: display names, likes and refloots
+-- ============================================================
+
+-- A name you can change, beside a name you cannot.
+--
+-- `username` stays immutable because it is what a mention and a login
+-- resolve to; `display` is the one on the card and can be anything. Both
+-- are unique, and that is not a free choice — you can sign in with either,
+-- so two people answering to "ivan" would make a login ambiguous. Unique
+-- case-insensitively, because "Ivan" and "ivan" are the same handle to
+-- everyone except a database.
+alter table wall_people add column if not exists display text;
+update wall_people set display = username where display is null or display = '';
+alter table wall_people alter column display set not null;
+
+-- How two handles are compared: letters and digits only, lower case.
+--
+-- So `i v a n` is stored and shown with its spaces, and `ivan`, `IVAN` and
+-- `Ivan` all reach it — the same fold the word on the front door uses, and
+-- for the same reason. A name is a thing people type from memory, and
+-- memory does not keep spacing.
+--
+-- `immutable` is what lets it sit in an index. It is also true: the same
+-- text always folds to the same thing.
+create or replace function wall_fold(t text)
+returns text language sql immutable set search_path = public as $$
+  select lower(regexp_replace(coalesce(t, ''), '[^a-zA-Z0-9]', '', 'g'));
+$$;
+
+-- Uniqueness is on the FOLD, not on the text. Without that, `ivan` and
+-- `i v a n` could both exist and a sign-in matching either would have to
+-- pick one.
+drop index if exists wall_people_display_key;
+drop index if exists wall_people_username_key2;
+create unique index if not exists wall_people_display_fold on wall_people (wall_fold(display));
+create unique index if not exists wall_people_username_fold on wall_people (wall_fold(username));
+
+-- The trigger has to learn about the new column, and this redefinition is
+-- not tidiness: `display` is NOT NULL, the version above does not set it,
+-- and so every signup after the column was added failed outright with a
+-- not-null violation. Nobody could join at all. Redefined here rather than
+-- edited above because the column does not exist yet at that point in the
+-- file, and this file has to run top to bottom on an empty database.
+create or replace function wall_new_person()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  -- Kept exactly as typed, spaces and all. Uniqueness and sign-in both go
+  -- through wall_fold, so the capitals and the spacing cost nothing to
+  -- keep — and losing them would mean telling somebody their own name is
+  -- wrong when they only wrote it their way.
+  name text := nullif(trim(coalesce(new.raw_user_meta_data->>'username', '')), '');
+begin
+  insert into wall_people (id, username, display, bio, avatar)
+  values (
+    new.id,
+    coalesce(name, 'someone'),
+    -- Falls back to the username, so an account made without one still
+    -- has something to put on a card.
+    coalesce(nullif(trim(coalesce(new.raw_user_meta_data->>'display', '')), ''), name, 'someone'),
+    coalesce(new.raw_user_meta_data->>'bio', ''),
+    coalesce(new.raw_user_meta_data->>'avatar', '')
+  );
+  return new;
+end $$;
+
+grant update (bio, avatar, display) on wall_people to authenticated;
+
+-- Sign in with a username or a display name instead of an email.
+--
+-- WHAT THIS COSTS, stated because it is a real trade and not a free
+-- feature. Supabase signs in by email, so a handle has to be turned into
+-- one, and the only place that mapping lives is here — which means anybody
+-- who knows a handle can ask this function for that person's email
+-- address. On a wall of five friends who already have each other's emails
+-- that is nothing. It would be unacceptable on anything public, and the
+-- proper fix is an edge function that performs the sign-in server-side and
+-- returns only a token.
+create or replace function wall_email_for(handle text)
+returns text language sql security definer set search_path = public, auth as $$
+  select u.email
+  from wall_people p join auth.users u on u.id = p.id
+  where wall_fold(p.username) = wall_fold(handle)
+     or wall_fold(p.display)  = wall_fold(handle)
+  limit 1;
+$$;
+
+grant execute on function wall_fold to anon, authenticated;
+grant execute on function wall_email_for to anon;
+
+-- ------------------------------------------------------------- refloots
+-- A refloot is a floot that points at another floot. Same table, because
+-- it appears in the same timeline and carries the same author, date and
+-- permissions — a separate table would double every policy to express
+-- "this one is a quote of that one".
+alter table wall_notes add column if not exists refloot_of bigint
+  references wall_notes (id) on delete cascade;
+
+-- A floot needs words; a refloot does not. The old check demanded at least
+-- one character of body from both.
+alter table wall_notes drop constraint if exists wall_notes_body_check;
+alter table wall_notes add constraint wall_notes_body_check
+  check (char_length(body) <= 1000 and (char_length(body) > 0 or refloot_of is not null));
+
+-- Nobody reflootes the same floot twice, and nobody reflootes themselves.
+create unique index if not exists wall_notes_one_refloot
+  on wall_notes (author, refloot_of) where refloot_of is not null;
+
+-- ---------------------------------------------------------------- likes
+create table if not exists wall_likes (
+  note_id bigint not null references wall_notes (id) on delete cascade,
+  liker   uuid   not null references wall_people (id) on delete cascade,
+  at      timestamptz not null default now(),
+  primary key (note_id, liker)
+);
+
+alter table wall_likes enable row level security;
+
+drop policy if exists likes_read   on wall_likes;
+drop policy if exists likes_make   on wall_likes;
+drop policy if exists likes_remove on wall_likes;
+
+-- Visible to every member, which is the point of a like.
+create policy likes_read on wall_likes for select using (auth.uid() is not null);
+create policy likes_make on wall_likes for insert with check (auth.uid() = liker);
+-- Your own only. A moderator removing a like would be moderating an
+-- opinion rather than a post, which is a different and worse power.
+create policy likes_remove on wall_likes for delete using (auth.uid() = liker);
+
+-- ----------------------------------------------------------------- feed
+-- Counts come from the view rather than from the page counting rows it
+-- fetched, because the page fetches 200 floots and the likes on them are
+-- unbounded.
+drop view if exists wall_feed;
+create view wall_feed with (security_invoker = on) as
+  select
+    n.id, n.body, n.posted, n.author, n.refloot_of,
+    p.username, p.display, p.avatar, p.bio, p.is_mod,
+    e.username as edited_by,
+    (select count(*) from wall_likes l where l.note_id = n.id)              as likes,
+    (select count(*) from wall_notes r where r.refloot_of = n.id)           as refloots,
+    o.body                                                                  as quoted_body,
+    op.username                                                             as quoted_username,
+    op.display                                                              as quoted_display,
+    op.avatar                                                               as quoted_avatar
+  from wall_notes n
+  join wall_people p on p.id = n.author
+  left join wall_people e on e.id = n.edited_by
+  left join wall_notes  o on o.id = n.refloot_of
+  left join wall_people op on op.id = o.author
+  order by n.posted desc;
+
+revoke select on wall_feed from anon;
+grant select on wall_feed to authenticated;
+
+-- ============================================================
+-- the network: friend requests and direct messages
+-- ============================================================
+
+-- One row per request, in the direction it was asked. Friendship is that
+-- row with `yes` on it — rather than two rows kept in step, which is a
+-- second thing to get wrong every time somebody accepts or unfriends.
+create table if not exists wall_bonds (
+  asker uuid not null references wall_people (id) on delete cascade,
+  asked uuid not null references wall_people (id) on delete cascade,
+  yes   boolean not null default false,
+  at    timestamptz not null default now(),
+  primary key (asker, asked),
+  constraint wall_bonds_not_self check (asker <> asked)
+);
+
+alter table wall_bonds enable row level security;
+
+drop policy if exists bonds_read   on wall_bonds;
+drop policy if exists bonds_ask    on wall_bonds;
+drop policy if exists bonds_answer on wall_bonds;
+drop policy if exists bonds_undo   on wall_bonds;
+
+-- A friendship is public to the room; a REQUEST is not.
+--
+-- The split is the whole point. Drawing a graph of who knows whom needs
+-- every accepted edge, not just the ones touching you — without `yes` in
+-- here a member can see their own spokes and nothing else, and there is no
+-- graph to draw. But an unanswered request is a different thing: who asked
+-- whom, and who has not replied, is between those two.
+create policy bonds_read on wall_bonds
+  for select using (yes or auth.uid() in (asker, asked) or wall_mod());
+
+create policy bonds_ask on wall_bonds
+  for insert with check ((auth.uid() = asker and not yes) or wall_mod());
+
+-- Accepting is the ASKED person's move and nobody else's. Without the
+-- `using` clause on the recipient, an asker could mark their own request
+-- accepted and be friends with somebody who never answered.
+-- The asked person, or a moderator. A moderator marking two people
+-- friends is the same power as rewriting their floots, and belongs to the
+-- same desk — the pending requests they can now see are the price of being
+-- able to change them.
+create policy bonds_answer on wall_bonds
+  for update using (auth.uid() = asked or wall_mod())
+  with check (auth.uid() = asked or wall_mod());
+
+-- Either of them may undo it: withdrawing a request, declining one, and
+-- unfriending are the same delete seen from different sides.
+create policy bonds_undo on wall_bonds
+  for delete using (auth.uid() in (asker, asked) or wall_mod());
+
+-- ------------------------------------------------------------------ dms
+--
+-- MODERATORS CAN READ AND REWRITE THESE. Asked for explicitly, after this
+-- file said the opposite for a while, and worth stating plainly rather
+-- than leaving to be discovered: a moderator can open a conversation
+-- between two other people and change what one of them said.
+--
+-- The one guard is the same one floots have — `edited_by` is stamped by
+-- the database on any change of body, so a rewrite cannot be silent. It
+-- is not consent and does not pretend to be; it is the difference between
+-- a power and a secret.
+create table if not exists wall_dms (
+  id     bigint generated always as identity primary key,
+  sender uuid not null references wall_people (id) on delete cascade,
+  getter uuid not null references wall_people (id) on delete cascade,
+  body   text not null check (char_length(body) between 1 and 2000),
+  sent   timestamptz not null default now(),
+  edited_by uuid references wall_people (id) on delete set null,
+  constraint wall_dms_not_self check (sender <> getter)
+);
+
+create index if not exists wall_dms_pair on wall_dms (sender, getter, sent desc);
+
+alter table wall_dms enable row level security;
+
+drop policy if exists dms_read on wall_dms;
+drop policy if exists dms_send on wall_dms;
+drop policy if exists dms_undo on wall_dms;
+
+create policy dms_read on wall_dms
+  for select using (auth.uid() in (sender, getter) or wall_mod());
+
+-- Your own, or a moderator writing as anybody.
+--
+-- This is further than rewriting. An edit changes words somebody chose to
+-- send; this invents the sending. So the row records who actually did it —
+-- see `forged_by` below — and the page says so on the message. Asked for
+-- explicitly; the disclosure is the condition that makes it a power rather
+-- than a forgery.
+create policy dms_send on wall_dms
+  for insert with check (auth.uid() = sender or wall_mod());
+
+-- Your own words, or a moderator's reach. Deleting a message somebody
+-- sent YOU is still not yours to do: it would change their side of the
+-- conversation as well as your view of it.
+create policy dms_undo on wall_dms
+  for delete using (auth.uid() = sender or wall_mod());
+
+-- Only a moderator rewrites a message, and never its sender — the same
+-- rule floots have, and for the same reason. An edit you can make to your
+-- own words silently is indistinguishable from the thing the label exists
+-- to disclose.
+drop policy if exists dms_change on wall_dms;
+create policy dms_change on wall_dms
+  for update using (wall_mod()) with check (wall_mod());
+
+-- ============================================================
+-- comments, and who liked what
+-- ============================================================
+
+-- A comment is a floot hanging off another floot. Same table again, same
+-- reasoning as refloots: same author, same date, same permissions, and it
+-- is deleted by the same cascade when its parent goes.
+alter table wall_notes add column if not exists reply_to bigint
+  references wall_notes (id) on delete cascade;
+
+create index if not exists wall_notes_reply on wall_notes (reply_to) where reply_to is not null;
+
+-- Who liked a floot, by name. The count was always in the feed; this is
+-- for the panel that opens when you click into one.
+drop view if exists wall_likers;
+create view wall_likers with (security_invoker = on) as
+  select l.note_id, l.at, p.id as liker, p.username, p.display, p.avatar
+  from wall_likes l join wall_people p on p.id = l.liker
+  order by l.at;
+
+grant select on wall_likers to authenticated;
+
+-- The comments, with their authors, newest last so a thread reads downward
+-- the way a conversation does.
+drop view if exists wall_comments;
+create view wall_comments with (security_invoker = on) as
+  select n.id, n.reply_to, n.body, n.posted, n.author,
+         p.username, p.display, p.avatar, p.is_mod,
+         e.username as edited_by
+  from wall_notes n
+  join wall_people p on p.id = n.author
+  left join wall_people e on e.id = n.edited_by
+  where n.reply_to is not null
+  order by n.posted;
+
+grant select on wall_comments to authenticated;
+
+-- The timeline carries floots and refloots, not comments: a comment
+-- belongs under the thing it answers, and a flat list of both reads as the
+-- same conversation told twice. The count comes with it so the panel can
+-- be offered without opening it.
+drop view if exists wall_feed;
+create view wall_feed with (security_invoker = on) as
+  select
+    n.id, n.body, n.posted, n.author, n.refloot_of,
+    p.username, p.display, p.avatar, p.bio, p.is_mod,
+    e.username as edited_by,
+    (select count(*) from wall_likes l where l.note_id = n.id)            as likes,
+    (select count(*) from wall_notes r where r.refloot_of = n.id)         as refloots,
+    (select count(*) from wall_notes c where c.reply_to = n.id)           as comments,
+    o.body        as quoted_body,
+    op.username   as quoted_username,
+    op.display    as quoted_display,
+    op.avatar     as quoted_avatar
+  from wall_notes n
+  join wall_people p on p.id = n.author
+  left join wall_people e on e.id = n.edited_by
+  left join wall_notes  o on o.id = n.refloot_of
+  left join wall_people op on op.id = o.author
+  where n.reply_to is null
+  order by n.posted desc;
+
+grant select on wall_feed to authenticated;
+
+-- Just the accepted edges, for the graph. A view rather than the page
+-- filtering the table, so the thing the graph reads cannot accidentally
+-- include somebody's pending request.
+drop view if exists wall_graph;
+create view wall_graph with (security_invoker = on) as
+  select asker, asked, at from wall_bonds where yes;
+
+grant select on wall_graph to authenticated;
+
+-- ============================================================
+-- karma: votes, and a moderator's thumb on the scale
+-- ============================================================
+
+-- One row per person per floot, holding +1 or -1. Changing your mind is an
+-- update of that row rather than a second row, which is what makes the sum
+-- below the obvious thing it looks like.
+create table if not exists wall_votes (
+  note_id bigint   not null references wall_notes (id) on delete cascade,
+  voter   uuid     not null references wall_people (id) on delete cascade,
+  vote    smallint not null check (vote in (-1, 1)),
+  at      timestamptz not null default now(),
+  primary key (note_id, voter)
+);
+
+alter table wall_votes enable row level security;
+
+drop policy if exists votes_read on wall_votes;
+drop policy if exists votes_cast on wall_votes;
+drop policy if exists votes_turn on wall_votes;
+drop policy if exists votes_undo on wall_votes;
+
+-- Open to members, because who voted which way is the thing being asked
+-- for: the number is clickable and the names are behind it.
+create policy votes_read on wall_votes for select using (auth.uid() is not null);
+create policy votes_cast on wall_votes for insert with check (auth.uid() = voter);
+create policy votes_turn on wall_votes for update using (auth.uid() = voter) with check (auth.uid() = voter);
+-- Your own only. A moderator deleting a vote would be moderating an
+-- opinion rather than a post; the fudge below is the honest way to do that.
+create policy votes_undo on wall_votes for delete using (auth.uid() = voter);
+
+-- The moderator's adjustment, added to the sum of real votes.
+--
+-- It is a separate column rather than fake votes, and that matters: the
+-- names behind the number stay the names of people who actually voted. A
+-- moderator can make a floot say 400, and the panel will still show the
+-- two humans who pressed the arrows.
+--
+-- No grant is needed to keep it out of ordinary hands. Updating wall_notes
+-- at all already requires wall_mod() (see notes_change), so this column
+-- inherits that.
+alter table wall_notes add column if not exists karma_fudge integer not null default 0;
+
+-- Who voted, and which way.
+drop view if exists wall_voters;
+create view wall_voters with (security_invoker = on) as
+  select v.note_id, v.vote, v.at, p.id as voter, p.username, p.display, p.avatar
+  from wall_votes v join wall_people p on p.id = v.voter
+  order by v.at;
+
+grant select on wall_voters to authenticated;
+
+-- Likes are gone.
+--
+-- THE DEPENDENT VIEW HAS TO GO FIRST. `wall_feed` still selects from
+-- wall_likes at this point in the file — the version without it is created
+-- forty lines below — so dropping the table here failed outright with
+-- "cannot drop table wall_likes because other objects depend on it". Not
+-- `cascade`, which would have worked and would also have quietly taken
+-- anything else that happened to depend on it; naming what is being
+-- dropped is the point of a migration you can re-read.
+drop view if exists wall_feed;
+drop view if exists wall_likers;
+drop table if exists wall_likes;
+
+-- People, with the karma their floots have earned. A view because this is
+-- a sum over two tables and the page should not be adding it up itself.
+drop view if exists wall_folk;
+create view wall_folk with (security_invoker = on) as
+  select
+    p.id, p.username, p.display, p.bio, p.avatar, p.is_mod, p.joined,
+    coalesce((select sum(n.karma_fudge) from wall_notes n where n.author = p.id), 0)
+    + coalesce((
+        select sum(v.vote) from wall_votes v
+        join wall_notes n on n.id = v.note_id
+        where n.author = p.id
+      ), 0) as karma
+  from wall_people p;
+
+grant select on wall_folk to authenticated;
+
+drop view if exists wall_feed;
+create view wall_feed with (security_invoker = on) as
+  select
+    n.id, n.body, n.posted, n.author, n.refloot_of, n.karma_fudge,
+    p.username, p.display, p.avatar, p.bio, p.is_mod,
+    e.username as edited_by,
+    (select coalesce(sum(v.vote), 0) from wall_votes v where v.note_id = n.id)
+      + n.karma_fudge                                                    as karma,
+    (select count(*) from wall_notes r where r.refloot_of = n.id)         as refloots,
+    (select count(*) from wall_notes c where c.reply_to = n.id)           as comments,
+    o.body        as quoted_body,
+    op.username   as quoted_username,
+    op.display    as quoted_display,
+    op.avatar     as quoted_avatar
+  from wall_notes n
+  join wall_people p on p.id = n.author
+  left join wall_people e on e.id = n.edited_by
+  left join wall_notes  o on o.id = n.refloot_of
+  left join wall_people op on op.id = o.author
+  where n.reply_to is null
+  order by n.posted desc;
+
+grant select on wall_feed to authenticated;
+
+-- The same stamp the floots get, on the same reasoning. Added late because
+-- moderators could not touch these at all until now.
+alter table wall_dms add column if not exists edited_by uuid
+  references wall_people (id) on delete set null;
+
+create or replace function wall_stamp_dm()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.body is distinct from old.body then new.edited_by := auth.uid(); end if;
+  return new;
+end $$;
+
+drop trigger if exists wall_on_dm_edit on wall_dms;
+create trigger wall_on_dm_edit
+  before update on wall_dms
+  for each row execute function wall_stamp_dm();
+
+-- A message a moderator sent as somebody else.
+--
+-- `edited_by` would not have done: it means "these words were changed",
+-- and a message that was never written by the person it is attributed to
+-- was not edited — it was put there. Two columns because they are two
+-- facts, and a reader seeing "edited by ivan" on something ivan invented
+-- would be told the smaller half of what happened.
+alter table wall_dms add column if not exists forged_by uuid
+  references wall_people (id) on delete set null;
+
+create or replace function wall_stamp_forged()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.sender is distinct from auth.uid() then
+    new.forged_by := auth.uid();
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists wall_on_dm_send on wall_dms;
+create trigger wall_on_dm_send
+  before insert on wall_dms
+  for each row execute function wall_stamp_forged();

@@ -23,19 +23,27 @@ import { WALL_KEY, WALL_URL } from '../data/wall'
  */
 
 const KEY = 'ivan.wall'
+const MOD_OFF = 'ivan.wall.modoff'
 
 export type Person = {
   id: string
+  /** Fixed for ever. What a login and a mention resolve to. */
   username: string
+  /** The one on the card. Changeable, and unique, because you can sign in
+   *  with it — see wall_email_for in the schema. */
+  display: string
   bio: string
   avatar: string
   is_mod: boolean
+  /** The sum of every vote on everything they have flooted. */
+  karma: number
 }
 
 export type Note = {
   id: number
   author: string
   username: string
+  display: string
   body: string
   posted: string
   avatar: string
@@ -43,9 +51,43 @@ export type Note = {
   is_mod: boolean
   /** The moderator who rewrote it, by name, where one did. */
   edited_by: string | null
+  /** Votes plus whatever a moderator has added. */
+  karma: number
+  /** The moderator's part of it, shown only on the desk. */
+  karma_fudge: number
+  refloots: number
+  comments: number
+  /** Set when this floot is a refloot of another. */
+  refloot_of: number | null
+  quoted_body: string | null
+  quoted_username: string | null
+  quoted_display: string | null
+  quoted_avatar: string | null
 }
 
 type Session = { access_token: string; refresh_token: string; expires_at: number }
+
+/** A friend request, in the direction it was asked. */
+export type Bond = { asker: string; asked: string; yes: boolean; at: string }
+
+export type Dm = {
+  id: number; sender: string; getter: string; body: string; sent: string
+  /** The moderator who rewrote it, where one did. Stamped by the database. */
+  edited_by: string | null
+  /** The moderator who sent it as somebody else. Also stamped. */
+  forged_by: string | null
+}
+
+export type Voter = {
+  note_id: number; at: string; voter: string; vote: 1 | -1
+  username: string; display: string; avatar: string
+}
+
+export type Comment = {
+  id: number; reply_to: number; body: string; posted: string; author: string
+  username: string; display: string; avatar: string; is_mod: boolean
+  edited_by: string | null
+}
 
 /* ------------------------------------------------------------ session */
 
@@ -93,6 +135,17 @@ async function auth(path: string, body: unknown) {
   return json
 }
 
+async function whoId(jwt: string | null) {
+  if (!jwt) return null
+  try {
+    const res = await fetch(`${WALL_URL}/auth/v1/user`, {
+      headers: { apikey: WALL_KEY, Authorization: `Bearer ${jwt}` },
+    })
+    if (!res.ok) return null
+    return ((await res.json()) as { id: string }).id
+  } catch { return null }
+}
+
 /* -------------------------------------------------------------- hooks */
 
 export function useWall() {
@@ -105,6 +158,40 @@ export function useWall() {
   const [me, setMe] = useState<Person | null | undefined>(undefined)
   const [notes, setNotes] = useState<Note[] | null>(null)
   const [folk, setFolk] = useState<Person[]>([])
+  /** How I voted on each floot: +1, -1, or absent. */
+  const [myVote, setMyVote] = useState<Map<number, 1 | -1>>(new Map())
+  const [bonds, setBonds] = useState<Bond[]>([])
+  const [dms, setDms] = useState<Dm[]>([])
+  /* Fetched whole rather than per floot. The timeline is capped at 200 and
+     a like is three short strings, so one request beats a request every
+     time somebody opens a panel — and it means a count and the names
+     behind it can never disagree. */
+  const [voters, setVoters] = useState<Voter[]>([])
+  /**
+   * Moderator mode, as a view rather than a permission.
+   *
+   * Off, every rainbow control disappears and the page is the one
+   * everybody else sees. It changes NOTHING in the database — `is_mod` is
+   * untouched, every policy still says yes, and a hand-made request still
+   * goes through. It is for looking at the room the way the room looks,
+   * not for giving up the keys. Giving up the keys is `demote`, and
+   * wall_anoint refuses to do it to yourself on purpose.
+   *
+   * Kept in localStorage so it survives a reload: a moderator who turned
+   * it off to read the page would not want it back on every refresh.
+   */
+  const [modOn, setModOn] = useState(() => {
+    try { return localStorage.getItem(MOD_OFF) !== '1' } catch { return true }
+  })
+
+  const flipMod = useCallback((on: boolean) => {
+    setModOn(on)
+    try {
+      if (on) localStorage.removeItem(MOD_OFF)
+      else localStorage.setItem(MOD_OFF, '1')
+    } catch { /* it lasts the visit */ }
+  }, [])
+  const [comments, setComments] = useState<Comment[]>([])
   const [trouble, setTrouble] = useState<string | null>(null)
   const live = useRef(true)
   const token = useRef<Session | null>(session)
@@ -171,12 +258,22 @@ export function useWall() {
   }, [bearer])
 
   const refresh = useCallback(async () => {
+    /* Nothing is readable signed out, by policy — so asking would be two
+       requests that can only come back empty, and an error banner for a
+       state that is not an error. */
+    const jwt = await bearer()
+    if (!jwt) {
+      if (!live.current) return
+      setNotes([]); setFolk([]); setBonds([]); setDms([])
+      setMyVote(new Map()); setVoters([]); setComments([])
+      setTrouble(null)
+      return
+    }
     try {
-      const jwt = await bearer()
-      const head = { apikey: WALL_KEY, Authorization: `Bearer ${jwt ?? WALL_KEY}` }
+      const head = { apikey: WALL_KEY, Authorization: `Bearer ${jwt}` }
       const [f, p] = await Promise.all([
         fetch(`${WALL_URL}/rest/v1/wall_feed?select=*&limit=200`, { headers: head }),
-        fetch(`${WALL_URL}/rest/v1/wall_people?select=id,username,bio,avatar,is_mod&order=joined`, { headers: head }),
+        fetch(`${WALL_URL}/rest/v1/wall_folk?select=*&order=joined`, { headers: head }),
       ])
       if (!f.ok) throw new Error(await f.text())
       if (!p.ok) throw new Error(await p.text())
@@ -186,6 +283,31 @@ export function useWall() {
       setNotes(feed)
       setFolk(people)
       setTrouble(null)
+
+      /* Which of them are mine, fetched separately rather than joined into
+         the feed: "how many likes" is everybody's business and belongs in
+         the view, "did I like it" is one row per viewer and would make the
+         view depend on who is asking. */
+      const id = await whoId(jwt)
+      const grab = (path: string) => fetch(`${WALL_URL}/rest/v1/${path}`, { headers: head })
+        .then((r) => (r.ok ? r.json() : [])).catch(() => [])
+
+      /* Bonds and dms are filtered by their own policies to the rows this
+         person is part of, so there is nothing to filter for here. */
+      const [mine, b, d, vt, cm] = await Promise.all([
+        id ? grab(`wall_votes?select=note_id,vote&voter=eq.${id}`) : Promise.resolve([]),
+        grab('wall_bonds?select=*'),
+        grab('wall_dms?select=*&order=sent'),
+        grab('wall_voters?select=*'),
+        grab('wall_comments?select=*'),
+      ])
+      if (!live.current) return
+      setMyVote(new Map((mine as { note_id: number; vote: 1 | -1 }[])
+        .map((v) => [v.note_id, v.vote])))
+      setBonds(b as Bond[])
+      setDms(d as Dm[])
+      setVoters(vt as Voter[])
+      setComments(cm as Comment[])
     } catch (e) {
       if (!live.current) return
       const why = e instanceof Error ? e.message : 'could not reach the wall'
@@ -215,7 +337,7 @@ export function useWall() {
       if (!res.ok) throw new Error('no user')
       const { id } = (await res.json()) as { id: string }
       const row = await fetch(
-        `${WALL_URL}/rest/v1/wall_people?select=id,username,bio,avatar,is_mod&id=eq.${id}`,
+        `${WALL_URL}/rest/v1/wall_people?select=id,username,display,bio,avatar,is_mod&id=eq.${id}`,
         { headers: { apikey: WALL_KEY, Authorization: `Bearer ${jwt}` } },
       )
       const rows = (await row.json()) as Person[]
@@ -230,12 +352,15 @@ export function useWall() {
   /* --------------------------------------------------------- the door */
 
   const join = useCallback(async (
-    email: string, password: string, username: string, bio: string, avatar: string,
+    email: string, password: string, username: string,
+    display: string, bio: string, avatar: string,
   ) => {
     const json = await auth('signup', {
       email,
       password,
-      data: { username: username.toLowerCase(), bio, avatar },
+      /* Sent as typed. The database keeps the capitals; the unique index
+         and the sign-in lookup are the things that ignore them. */
+      data: { username: username.trim(), display: display || username, bio, avatar },
     }) as { access_token?: string; refresh_token?: string; expires_in?: number }
 
     /* With "Confirm email" on in the Supabase dashboard, signup returns a
@@ -249,7 +374,27 @@ export function useWall() {
     setSession(s)
   }, [])
 
-  const enter = useCallback(async (email: string, password: string) => {
+  /**
+   * Sign in with an email, a username or a display name.
+   *
+   * Supabase only knows emails, so anything without an @ in it is turned
+   * into one first by asking the database (wall_email_for). A handle that
+   * resolves to nothing is reported as a wrong password rather than as "no
+   * such person": the page should not be a tool for finding out who has an
+   * account here.
+   */
+  const enter = useCallback(async (handle: string, password: string) => {
+    let email = handle.trim()
+    if (!email.includes('@')) {
+      const res = await fetch(`${WALL_URL}/rest/v1/rpc/wall_email_for`, {
+        method: 'POST',
+        headers: { apikey: WALL_KEY, Authorization: `Bearer ${WALL_KEY}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ handle: email }),
+      })
+      const found = res.ok ? ((await res.json()) as string | null) : null
+      if (!found) throw new Error('Invalid login credentials')
+      email = found
+    }
     const s = asSession(await auth('token?grant_type=password', { email, password }) as never)
     keep(s)
     setSession(s)
@@ -265,18 +410,20 @@ export function useWall() {
 
   /* ------------------------------------------------------------ doing */
 
-  const edit = useCallback(async (bio: string, avatar: string) => {
+  const edit = useCallback(async (display: string, bio: string, avatar: string) => {
     if (!me) return
     await rest(`wall_people?id=eq.${me.id}`, {
-      method: 'PATCH', body: JSON.stringify({ bio, avatar }),
+      method: 'PATCH', body: JSON.stringify({ display, bio, avatar }),
     })
     await Promise.all([refresh(), whoAmI()])
   }, [me, rest, refresh, whoAmI])
 
-  const say = useCallback(async (body: string) => {
+  /** A floot, or a comment on one when `on` is given. */
+  const say = useCallback(async (body: string, on?: number) => {
     if (!me) return
     await rest('wall_notes', {
-      method: 'POST', body: JSON.stringify({ author: me.id, body }),
+      method: 'POST',
+      body: JSON.stringify({ author: me.id, body, ...(on ? { reply_to: on } : {}) }),
     })
     await refresh()
   }, [me, rest, refresh])
@@ -285,6 +432,89 @@ export function useWall() {
     await rest(`wall_notes?id=eq.${id}`, { method: 'DELETE' })
     await refresh()
   }, [rest, refresh])
+
+  /**
+   * Up, down, or neither.
+   *
+   * Pressing the arrow you already pressed takes the vote back, which is
+   * the behaviour every site with arrows has — so `want` is compared with
+   * what is already there and a repeat becomes a delete. Changing your
+   * mind is an upsert on the same row rather than a delete and an insert,
+   * so the count never dips through zero on the way past.
+   */
+  const vote = useCallback(async (id: number, want: 1 | -1) => {
+    if (!me) return
+    const had = myVote.get(id)
+    if (had === want) {
+      await rest(`wall_votes?note_id=eq.${id}&voter=eq.${me.id}`, { method: 'DELETE' })
+    } else {
+      await rest('wall_votes', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify({ note_id: id, voter: me.id, vote: want }),
+      })
+    }
+    await refresh()
+  }, [me, myVote, rest, refresh])
+
+  /* A refloot is a floot with no words that points at another. Adding a
+     comment to it is the quote-refloot: same row, with a body. */
+  const refloot = useCallback(async (id: number, body = '') => {
+    if (!me) return
+    await rest('wall_notes', {
+      method: 'POST',
+      body: JSON.stringify({ author: me.id, body, refloot_of: id }),
+    })
+    await refresh()
+  }, [me, rest, refresh])
+
+  /* ------------------------------------------------------- the network */
+
+  const ask = useCallback(async (id: string) => {
+    if (!me) return
+    await rest('wall_bonds', { method: 'POST', body: JSON.stringify({ asker: me.id, asked: id }) })
+    await refresh()
+  }, [me, rest, refresh])
+
+  /* Only the asked person can do this; the policy enforces it, so a
+     mistaken call from the wrong side fails rather than quietly
+     befriending somebody who never answered. */
+  const accept = useCallback(async (askerId: string) => {
+    if (!me) return
+    await rest(`wall_bonds?asker=eq.${askerId}&asked=eq.${me.id}`, {
+      method: 'PATCH', body: JSON.stringify({ yes: true }),
+    })
+    await refresh()
+  }, [me, rest, refresh])
+
+  /* Withdrawing, declining and unfriending are one delete from different
+     sides, so one function serves all three. */
+  const unbond = useCallback(async (otherId: string) => {
+    if (!me) return
+    await rest(`wall_bonds?or=(and(asker.eq.${me.id},asked.eq.${otherId}),and(asker.eq.${otherId},asked.eq.${me.id}))`,
+      { method: 'DELETE' })
+    await refresh()
+  }, [me, rest, refresh])
+
+  const modDm = useCallback(async (id: number, body: string) => {
+    await rest(`wall_dms?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ body }) })
+    await refresh()
+  }, [rest, refresh])
+
+  const dropDm = useCallback(async (id: number) => {
+    await rest(`wall_dms?id=eq.${id}`, { method: 'DELETE' })
+    await refresh()
+  }, [rest, refresh])
+
+  /** `from` is for a moderator writing as somebody else; it defaults to me. */
+  const sendDm = useCallback(async (toId: string, body: string, from?: string) => {
+    if (!me) return
+    await rest('wall_dms', {
+      method: 'POST',
+      body: JSON.stringify({ sender: from ?? me.id, getter: toId, body }),
+    })
+    await refresh()
+  }, [me, rest, refresh])
 
   /* -------------------------------------------------------- moderator
      These are the same table writes as above with a wider reach, and what
@@ -295,6 +525,38 @@ export function useWall() {
   /* `edited_by` is sent for the sake of an immediate redraw, but the
      database stamps it regardless on any change of body — so the label
      cannot be left off by a request made outside this page. */
+  /* The thumb on the scale. A separate column from the votes, so the names
+     behind the number stay the names of people who actually pressed an
+     arrow — see supabase/schema.sql. */
+  const modKarma = useCallback(async (id: number, fudge: number) => {
+    await rest(`wall_notes?id=eq.${id}`, {
+      method: 'PATCH', body: JSON.stringify({ karma_fudge: fudge }),
+    })
+    await refresh()
+  }, [rest, refresh])
+
+  /* A friendship between two other people, made outright. The insert
+     policy lets a moderator set `yes` on the way in, which an ordinary
+     member cannot — they can only ask. */
+  const modMakeBond = useCallback(async (a: string, b: string) => {
+    await rest('wall_bonds', {
+      method: 'POST', body: JSON.stringify({ asker: a, asked: b, yes: true }),
+    })
+    await refresh()
+  }, [rest, refresh])
+
+  const modBond = useCallback(async (asker: string, asked: string, yes: boolean) => {
+    await rest(`wall_bonds?asker=eq.${asker}&asked=eq.${asked}`, {
+      method: 'PATCH', body: JSON.stringify({ yes }),
+    })
+    await refresh()
+  }, [rest, refresh])
+
+  const modUnbond = useCallback(async (asker: string, asked: string) => {
+    await rest(`wall_bonds?asker=eq.${asker}&asked=eq.${asked}`, { method: 'DELETE' })
+    await refresh()
+  }, [rest, refresh])
+
   const modNote = useCallback(async (id: number, body: string) => {
     if (!me) return
     await rest(`wall_notes?id=eq.${id}`, {
@@ -303,9 +565,9 @@ export function useWall() {
     await refresh()
   }, [me, rest, refresh])
 
-  const modProfile = useCallback(async (id: string, bio: string, avatar: string) => {
+  const modProfile = useCallback(async (id: string, display: string, bio: string, avatar: string) => {
     await rest(`wall_people?id=eq.${id}`, {
-      method: 'PATCH', body: JSON.stringify({ bio, avatar }),
+      method: 'PATCH', body: JSON.stringify({ display, bio, avatar }),
     })
     await refresh()
   }, [rest, refresh])
@@ -330,11 +592,17 @@ export function useWall() {
   }, [rest, refresh])
 
   return {
-    me, notes, folk, trouble, refresh,
+    me, notes, folk, myVote, voters, comments, bonds, dms, trouble, refresh,
     signedIn: session !== null,
-    join, enter, leave, edit, say, unsay,
-    mod: me?.is_mod === true,
-    modNote, modProfile, modDropPerson, modAnoint,
+    join, enter, leave, edit, say, unsay, vote, refloot,
+    ask, accept, unbond, sendDm, modDm, dropDm,
+    /** What the interface draws from: the power, and the choice to use it. */
+    mod: me?.is_mod === true && modOn,
+    /** The power itself, for the switch that turns the view off. */
+    isMod: me?.is_mod === true,
+    modOn, flipMod,
+    modNote, modProfile, modDropPerson, modAnoint, modKarma,
+    modBond, modUnbond, modMakeBond,
   }
 }
 

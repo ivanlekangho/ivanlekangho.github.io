@@ -77,11 +77,6 @@ function Cover({ book }: { book: Book }) {
   return (
     <span className="album-cover">
       <span className="album-cover-name">{book.title}</span>
-      <span className="album-cover-count">
-        {book.leaves.length === 0
-          ? 'empty'
-          : `${book.leaves.length} ${book.leaves.length === 1 ? 'leaf' : 'leaves'}`}
-      </span>
     </span>
   )
 }
@@ -193,11 +188,12 @@ export default function Album({ book }: { book: Book }) {
         </button>
 
         <p className="book-folio">
-          {n === 0
-            ? 'empty'
-            : turn === 'open'
-              ? `${left + 1}${book.leaves[left + 1] ? `–${left + 2}` : ''} of ${n}`
-              : `${n} ${n === 1 ? 'leaf' : 'leaves'}`}
+          {/* Where you are, and nothing else. A shut book says nothing at
+              all: the cover is already the answer to "what is this", and an
+              album with nothing in it simply does not open. */}
+          {turn === 'open' && n > 0
+            ? `${left + 1}${book.leaves[left + 1] ? `–${left + 2}` : ''} of ${n}`
+            : ''}
         </p>
 
         <button type="button" className="book-arrow" onClick={forward}

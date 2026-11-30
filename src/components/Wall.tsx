@@ -1,55 +1,239 @@
-import { useState } from 'react'
-import { shrink, useWall, type Note, type Person } from '../lib/wall'
+import { Fragment, useState } from 'react'
+import Sheet from './Sheet'
+import { shrink, useWall, type Bond, type Note, type Person } from '../lib/wall'
 
 /**
- * The comment wall, under the shelf.
+ * flutterer — the wall behind the portrait.
  *
- * Sign up with an email, a name and a password, say something, and give
- * yourself a face and a line. It is a page of in-jokes and it looks like
- * one — but the accounts behind it are real accounts (see lib/wall and
- * supabase/schema.sql): the password is bcrypt'd by the server and never
- * passes through anything here, the email is the unique identity, and
- * every button below is permitted or refused by a database policy rather
- * than by this file remembering to ask.
+ * Floots, refloots, likes and a moderator with a grand title. It is a
+ * pastiche of a 2010s timeline and it is meant to be; the accounts behind
+ * it are real ones all the same (see lib/wall and supabase/schema.sql).
+ *
+ * The page is lowercased in CSS rather than in the copy, which also
+ * lowercases what people type. That is the look that was asked for, and it
+ * is display only — the database keeps whatever case somebody wrote.
  */
 
 type Wall = ReturnType<typeof useWall>
 
-/* What the auth endpoint says, said in English. Everything else is passed
-   through: a message nobody anticipated is more use than "failed". */
 function plainly(e: unknown) {
   const why = e instanceof Error ? e.message : 'something went wrong'
-  if (/already registered/i.test(why)) return 'That email already has an account.'
-  if (/duplicate key|wall_people_username_key/i.test(why)) return 'That name is taken.'
-  if (/invalid login/i.test(why)) return 'Wrong email or password.'
-  /* Only reachable while "Confirm email" is on in the Supabase dashboard.
-     The raw message is accurate and tells you nothing to do about it. */
-  if (/not confirmed/i.test(why)) return 'Check your email and click the link first.'
-  if (/rate limit|too many/i.test(why)) return 'Too many tries. Give it a minute.'
-  if (why === 'check your email') return 'Account made. Click the link in your email, then sign in.'
-  if (why === 'not allowed') return 'The database said no.'
+  if (/already registered/i.test(why)) return 'that email already has an account'
+  /* Ordered: the refloot index is a duplicate-key error too, and the
+     catch-all below used to claim a name collision for it — which is how
+     reflooting twice came to say "that name is taken". A broad pattern
+     under a narrow one answers for things it knows nothing about. */
+  if (/one_refloot/i.test(why)) return 'you already reflooted that'
+  if (/display_fold|display_key/i.test(why)) return 'someone already goes by that'
+  if (/username_fold|username_key/i.test(why)) return 'that name is taken'
+  if (/duplicate key/i.test(why)) return 'that already exists'
+  if (/invalid login/i.test(why)) return 'wrong name or password'
+  if (/not confirmed/i.test(why)) return 'check your email and click the link first'
+  if (/rate limit|too many/i.test(why)) return 'too many tries, give it a minute'
+  if (why === 'check your email') return 'account made — click the link in your email, then sign in'
+  if (why === 'not allowed') return 'the database said no'
   return why
 }
 
+/** To the minute, because "3 nov" is no use on a day everyone posted. */
+function stamp(iso: string) {
+  return new Date(iso).toLocaleString('en-NZ', {
+    day: 'numeric', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', hour12: false,
+  })
+}
+
+/**
+ * Nobody's picture.
+ *
+ * The neutral silhouette every app uses, and for the reason they all use
+ * it: a placeholder should say "no picture" and nothing else. The daft
+ * face that was here first was funnier and was also a character the page
+ * had invented and attached to somebody who never chose it.
+ *
+ * Inline SVG rather than a file, so it is crisp at the 1.5rem it appears
+ * at in the graph and the 4.25rem it appears at on a profile, and there is
+ * nothing to fetch.
+ */
+function Nobody() {
+  return (
+    <svg viewBox="0 0 40 40" className="nobody" aria-hidden="true">
+      <rect width="40" height="40" fill="#C9CFD6" />
+      <circle cx="20" cy="15.5" r="6.4" fill="#F2F4F6" />
+      {/* Shoulders, clipped by the box rather than drawn closed, which is
+          what makes it read as a figure continuing past the frame. */}
+      <path d="M6.5 40c0-7.8 6-13 13.5-13s13.5 5.2 13.5 13Z" fill="#F2F4F6" />
+    </svg>
+  )
+}
+
+/** A bot's face, for the voters a moderator conjured. */
+function Robot() {
+  return (
+    <svg viewBox="0 0 40 40" className="nobody" aria-hidden="true">
+      <rect width="40" height="40" fill="#C9CFD6" />
+      <g fill="#F2F4F6">
+        <rect x="9.5" y="14" width="21" height="16" rx="4" />
+        <rect x="19" y="7.5" width="2" height="5" rx="1" />
+        <circle cx="20" cy="6.5" r="2.2" />
+      </g>
+      <g fill="#8D96A3">
+        <circle cx="15.5" cy="21" r="2.4" />
+        <circle cx="24.5" cy="21" r="2.4" />
+        <rect x="15" y="25.5" width="10" height="1.8" rx="0.9" />
+      </g>
+    </svg>
+  )
+}
+
 function Face({
-  person, size = 'sm',
-}: { person: { username: string; avatar: string }; size?: 'sm' | 'lg' }) {
-  if (person.avatar) return <img className={`face face-${size}`} src={person.avatar} alt="" />
-  /* No picture: the first letter, which is at least theirs. */
+  who, size = 'sm',
+}: { who: { display: string; avatar: string; bot?: boolean }; size?: 'sm' | 'lg' }) {
+  if (who.avatar) return <img className={`face face-${size}`} src={who.avatar} alt="" />
   return (
     <span className={`face face-${size} is-blank`} aria-hidden="true">
-      {person.username.slice(0, 1).toUpperCase()}
+      {who.bot ? <Robot /> : <Nobody />}
     </span>
   )
 }
 
-/* ------------------------------------------------------------ sign in */
+/**
+ * Somebody as they should be shown, with my own hidden mod mode applied.
+ *
+ * Only MINE. Another person's flag is a fact about them and my local
+ * switch has no business editing it — turning my own mode off should make
+ * the page look like everybody else's, not make everybody else look like
+ * they are not moderators.
+ *
+ * `id` is passed separately because the shapes differ: a person row has
+ * `id`, a floot has `author`, a comment has `author`. Rather than teach
+ * this to recognise all three, the caller says which field is the person.
+ */
+function shown<T extends { is_mod?: boolean }>(wall: Wall, who: T, id?: string): T {
+  if (id && id === wall.me?.id && wall.isMod && !wall.modOn) return { ...who, is_mod: false }
+  return who
+}
+
+/** Display name over @username, which is the whole convention being aped. */
+function Names({ who }: { who: { display: string; username: string; is_mod?: boolean } }) {
+  return (
+    <span className="names">
+      <span className="names-display">
+        {who.display}
+        {who.is_mod && <span className="mod-tag">mod</span>}
+      </span>
+      <span className="names-at">@{who.username}</span>
+    </span>
+  )
+}
+
+/**
+ * A password box that no keychain recognises.
+ *
+ * `type="text"` with `-webkit-text-security` masks the characters without
+ * the field being a password field, which is the only thing that reliably
+ * stops Safari offering to save it — `autocomplete="off"` on a real
+ * password input is ignored by every major browser on purpose.
+ *
+ * It is a downgrade and worth knowing as one. Nobody's password manager
+ * will offer to fill this either, which pushes people towards something
+ * short they can remember, and a screen reader no longer announces the
+ * field as a password so somebody using one is not told their typing is
+ * hidden. Asked for deliberately; not a pattern to copy onto a real login.
+ */
+function Hush({ noPaste, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { noPaste?: boolean }) {
+  /* Paste, drop and autofill all refused on the confirm box, which is the
+     only way the box means anything: copying the first field into the
+     second confirms that you can copy, not that you know what you typed.
+     Someone determined can still get round it; the point is to stop the
+     thoughtless paste that makes the check a formality. */
+  const block = noPaste
+    ? {
+      onPaste: (e: React.ClipboardEvent<HTMLInputElement>) => e.preventDefault(),
+      onDrop: (e: React.DragEvent<HTMLInputElement>) => e.preventDefault(),
+    }
+    : {}
+  return (
+    <input
+      {...props}
+      {...block}
+      type="text"
+      className="hush"
+      autoComplete="off"
+      autoCapitalize="off"
+      autoCorrect="off"
+      spellCheck={false}
+      data-1p-ignore
+      data-lpignore="true"
+    />
+  )
+}
+
+/** The mark on a field you cannot leave empty. */
+function Req() { return <b className="req" aria-hidden="true">*</b> }
+
+/**
+ * A password box with an eye you hold down to look.
+ *
+ * Held, not toggled, and that is the safer of the two: a toggle leaves the
+ * password on screen until somebody remembers to turn it off, which on a
+ * laptop in a dorm is exactly the moment they get up to make tea. Holding
+ * cannot be forgotten — letting go is the whole of the undo.
+ *
+ * Since the field is `type="text"` masked by CSS (see Hush), showing it is
+ * simply dropping that one property, with nothing to swap and no cursor
+ * jump.
+ *
+ * The keyboard gets the same gesture through keydown/keyup on space and
+ * enter, with the default prevented so the browser's own click-on-space
+ * does not fire a submit. Without it the eye is a control only a mouse can
+ * use, which on a form that refuses pasting would leave a keyboard user
+ * with no way to check what they typed at all.
+ */
+function Secret({
+  noPaste, label, ...props
+}: React.InputHTMLAttributes<HTMLInputElement> & { noPaste?: boolean; label: string }) {
+  const [shown, setShown] = useState(false)
+  const show = () => setShown(true)
+  const hide = () => setShown(false)
+
+  return (
+    <span className={shown ? 'secret is-shown' : 'secret'}>
+      <Hush noPaste={noPaste} aria-label={label} {...props} />
+      <button
+        type="button"
+        className="eye"
+        aria-label={`hold to show the ${label}`}
+        onPointerDown={show}
+        onPointerUp={hide}
+        onPointerLeave={hide}
+        onPointerCancel={hide}
+        onBlur={hide}
+        onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); show() } }}
+        onKeyUp={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); hide() } }}
+      >
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"
+          fill="none" stroke="currentColor" strokeWidth="1.7"
+          strokeLinecap="round" strokeLinejoin="round">
+          <path d="M1.8 12S5.6 5.5 12 5.5 22.2 12 22.2 12 18.4 18.5 12 18.5 1.8 12 1.8 12Z" />
+          <circle cx="12" cy="12" r="3.1" />
+          {!shown && <path d="M3.5 3.5 20.5 20.5" />}
+        </svg>
+      </button>
+    </span>
+  )
+}
+
+/* ------------------------------------------------------------ the door */
 
 function Door({ wall }: { wall: Wall }) {
   const [mode, setMode] = useState<'in' | 'new'>('in')
+  const [handle, setHandle] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [again, setAgain] = useState('')
   const [username, setUsername] = useState('')
+  const [display, setDisplay] = useState('')
   const [bio, setBio] = useState('')
   const [avatar, setAvatar] = useState('')
   const [busy, setBusy] = useState(false)
@@ -57,16 +241,16 @@ function Door({ wall }: { wall: Wall }) {
 
   const go = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (mode === 'new' && password !== again) {
+      setSaid('the two passwords do not match')
+      return
+    }
     setBusy(true)
     setSaid(null)
     try {
-      if (mode === 'new') await wall.join(email, password, username, bio, avatar)
-      else await wall.enter(email, password)
-    } catch (err) {
-      setSaid(plainly(err))
-    } finally {
-      setBusy(false)
-    }
+      if (mode === 'new') await wall.join(email, password, username, display, bio, avatar)
+      else await wall.enter(handle, password)
+    } catch (err) { setSaid(plainly(err)) } finally { setBusy(false) }
   }
 
   const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -79,52 +263,69 @@ function Door({ wall }: { wall: Wall }) {
       <div className="door-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={mode === 'in'}
           className={mode === 'in' ? 'door-tab is-here' : 'door-tab'}
-          onClick={() => { setMode('in'); setSaid(null) }}>Sign in</button>
+          onClick={() => { setMode('in'); setSaid(null) }}>sign in</button>
         <button type="button" role="tab" aria-selected={mode === 'new'}
           className={mode === 'new' ? 'door-tab is-here' : 'door-tab'}
-          onClick={() => { setMode('new'); setSaid(null) }}>New here</button>
+          onClick={() => { setMode('new'); setSaid(null) }}>new here</button>
       </div>
 
-      <label className="field">
-        <span>Email</span>
-        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)}
-          autoComplete="email" required />
-      </label>
-
-      <label className="field">
-        <span>Password</span>
-        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)}
-          autoComplete={mode === 'new' ? 'new-password' : 'current-password'}
-          minLength={6} required />
-      </label>
-
-      {mode === 'new' && (
+      {mode === 'in' ? (
+        <label className="field">
+          <span>name or email</span>
+          <input value={handle} onChange={(e) => setHandle(e.target.value)}
+            autoComplete="off" autoCapitalize="off" spellCheck={false} required />
+        </label>
+      ) : (
         <>
           <label className="field">
-            <span>Name on the wall</span>
+            <span>email <Req /></span>
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)}
+              autoComplete="off" required />
+          </label>
+          <label className="field">
+            <span>username <Req /> <i className="warn">— you cannot change this</i></span>
             <input value={username} onChange={(e) => setUsername(e.target.value)}
               autoComplete="off" autoCapitalize="off" spellCheck={false}
               minLength={2} maxLength={24} required />
           </label>
           <label className="field">
-            <span>A line about you</span>
+            <span>display name <Req /></span>
+            <input value={display} onChange={(e) => setDisplay(e.target.value)}
+              autoComplete="off" minLength={1} maxLength={24} required />
+          </label>
+          <label className="field">
+            <span>bio</span>
             <input value={bio} onChange={(e) => setBio(e.target.value)} maxLength={140} />
           </label>
           <label className="field">
-            <span>A face</span>
+            <span>pic</span>
             <span className="field-file">
               <input type="file" accept="image/*" onChange={pick} />
-              {avatar && <Face person={{ username: username || '?', avatar }} />}
+              {avatar && <img className="face" src={avatar} alt="" />}
             </span>
           </label>
         </>
       )}
 
-      <p className="door-go">
-        <button type="submit" className="wall-lock" disabled={busy}>
-          {busy ? 'One moment' : mode === 'new' ? 'Join' : 'Sign in'}
+      <label className="field">
+        <span>password <Req /></span>
+        <Secret label="password" value={password}
+          onChange={(e) => setPassword(e.target.value)} minLength={6} required />
+      </label>
+
+      {mode === 'new' && (
+        <label className="field">
+          <span>password again <Req /></span>
+          <Secret noPaste label="password again" value={again}
+            onChange={(e) => setAgain(e.target.value)} minLength={6} required />
+        </label>
+      )}
+
+      <p className="row">
+        <button type="submit" className="btn btn-go" disabled={busy}>
+          {busy ? 'one moment' : mode === 'new' ? 'join' : 'sign in'}
         </button>
-        {said && <span className="door-said">{said}</span>}
+        {said && <span className="oops">{said}</span>}
       </p>
     </form>
   )
@@ -132,31 +333,65 @@ function Door({ wall }: { wall: Wall }) {
 
 /* ---------------------------------------------------------------- me */
 
-function Mine({ wall }: { wall: Wall }) {
+/**
+ * Me, in the corner.
+ *
+ * The profile used to be a full-width card above the timeline, which put
+ * a picture of the reader between them and the thing they came to read. Up
+ * here it is a chip: face, name, and a press to open the rest. Pushed to
+ * the right end of the row by the stylesheet rather than by a spacer, so
+ * the tabs stay grouped at the left where they are scanned from.
+ */
+function MeChip({ wall, open, onOpen }: { wall: Wall; open: boolean; onOpen: () => void }) {
   const me = wall.me
-  const [open, setOpen] = useState(false)
-  const [bio, setBio] = useState('')
-  const [avatar, setAvatar] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  if (me === undefined) return <p className="wall-quiet">Signed in. Fetching your profile…</p>
-
-  /* Signed in with no profile behind it. A moderator removed them; the
-     account itself survives, because deleting that needs a key no web page
-     should hold. Saying so beats a spinner that never stops. */
+  if (me === undefined) return <span className="quiet me-chip-quiet">signing in…</span>
   if (me === null) {
     return (
-      <p className="wall-quiet">
-        This account has no profile on the wall any more.{' '}
-        <button type="button" className="said-act" onClick={wall.leave}>Sign out</button>
-      </p>
+      <span className="quiet me-chip-quiet">
+        no profile.{' '}
+        <button type="button" className="tiny" onClick={wall.leave}>sign out</button>
+      </span>
     )
   }
+  return (
+    <button type="button" className={open ? 'me-chip is-here' : 'me-chip'}
+      aria-pressed={open} onClick={onOpen}>
+      <Face who={me} />
+      <span className="me-chip-name">{me.display}</span>
+      {me.is_mod && wall.modOn && <span className="mod-tag">mod</span>}
+    </button>
+  )
+}
+
+/**
+ * The profile, open.
+ *
+ * Its own component, mounted with a key, and both of those are the fix for
+ * a real bug. The fields used to be state in the parent, seeded by the
+ * handler on an "edit" button — and when the profile moved into a panel
+ * that opens directly, nothing seeded them any more. They rendered as
+ * empty strings, and saving a new display name wrote those empties over
+ * the bio and the picture.
+ *
+ * Initialising from props cannot drift that way: the form does not exist
+ * until there is a profile to fill it from, and `key={me.id}` means a
+ * different person gets a different form rather than the last one's
+ * leftovers. An effect that copied `me` into state on every change would
+ * have worked too, and would also have thrown away whatever was half
+ * typed each time the feed refreshed.
+ */
+function Edit({ me, wall }: { me: Person; wall: Wall }) {
+  const [display, setDisplay] = useState(me.display)
+  const [bio, setBio] = useState(me.bio)
+  const [avatar, setAvatar] = useState(me.avatar)
+  const [busy, setBusy] = useState(false)
+  const [said, setSaid] = useState<string | null>(null)
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
-    setBusy(true)
-    try { await wall.edit(bio, avatar); setOpen(false) } finally { setBusy(false) }
+    setBusy(true); setSaid(null)
+    try { await wall.edit(display, bio, avatar); setSaid('saved') }
+    catch (err) { setSaid(plainly(err)) } finally { setBusy(false) }
   }
 
   const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -165,207 +400,1032 @@ function Mine({ wall }: { wall: Wall }) {
   }
 
   return (
-    <div className="mine">
-      <Face person={me} size="lg" />
+    <div className="card mine">
+      <Face who={{ display, avatar }} size="lg" />
       <div className="mine-who">
-        <p className="mine-name">
-          {me.username}
-          {me.is_mod && <span className="mod-tag">mod</span>}
-        </p>
-        {me.bio && <p className="mine-bio">{me.bio}</p>}
+        <Names who={me} />
+        {bio && <p className="mine-bio">{bio}</p>}
       </div>
-      <p className="mine-acts">
-        <button type="button" className="wall-lock" onClick={() => {
-          setBio(me.bio); setAvatar(me.avatar); setOpen((o) => !o)
-        }}>{open ? 'Cancel' : 'Edit'}</button>
-        <button type="button" className="wall-lock" onClick={wall.leave}>Sign out</button>
+      <p className="row">
+        <button type="button" className="btn" onClick={wall.leave}>sign out</button>
       </p>
 
-      {open && (
-        <form className="mine-edit" onSubmit={save}>
-          <label className="field">
-            <span>A line about you</span>
-            <input value={bio} onChange={(e) => setBio(e.target.value)} maxLength={140} />
+      {/* Only shown to somebody who has the power to hide. Off, the page
+          is the one everybody else sees — including your own flag, which
+          stops saying mod. */}
+      {wall.isMod && (
+        <p className="modswitch">
+          <label>
+            <input type="checkbox" checked={wall.modOn}
+              onChange={(e) => wall.flipMod(e.target.checked)} />
+            mod mode
           </label>
-          <label className="field">
-            <span>A face</span>
-            <span className="field-file">
-              <input type="file" accept="image/*" onChange={pick} />
-              {avatar && <img className="face" src={avatar} alt="" />}
+
+        </p>
+      )}
+
+      <form className="mine-edit" onSubmit={save}>
+        <label className="field">
+          <span>display name <Req /></span>
+          <input value={display} onChange={(e) => setDisplay(e.target.value)}
+            maxLength={24} minLength={1} required />
+        </label>
+        <label className="field">
+          <span>bio</span>
+          <input value={bio} onChange={(e) => setBio(e.target.value)} maxLength={140} />
+        </label>
+        <label className="field">
+          <span>pic</span>
+          <span className="field-file">
+            <input type="file" accept="image/*" onChange={pick} />
+            {avatar && (
+              <>
+                <img className="face" src={avatar} alt="" />
+                <button type="button" className="tiny" onClick={() => setAvatar('')}>remove</button>
+              </>
+            )}
+          </span>
+        </label>
+        <p className="row">
+          <button type="submit" className="btn btn-go" disabled={busy}>
+            {busy ? 'saving' : 'save'}
+          </button>
+          {said && <span className={said === 'saved' ? 'quiet' : 'oops'}>{said}</span>}
+        </p>
+      </form>
+    </div>
+  )
+}
+
+function Mine({ wall }: { wall: Wall }) {
+  const me = wall.me
+  if (!me) return null
+  return <Edit key={me.id} me={me} wall={wall} />
+}
+
+/* ------------------------------------------------------------- a floot */
+
+function Bubble() {
+  return (
+    <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"
+      fill="none" stroke="currentColor" strokeWidth="1.9"
+      strokeLinecap="round" strokeLinejoin="round">
+      <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.6 9.6 0 0 1-2.9-.4L3 21l1.6-4.6A8 8 0 0 1 3.6 11.5 8.4 8.4 0 0 1 12 3.1a8.4 8.4 0 0 1 9 8.4Z" />
+    </svg>
+  )
+}
+
+/**
+ * The karma column, under the face.
+ *
+ * Arrows above the number, and the number itself a control — because the
+ * names behind it are the interesting part. Who thought this was good, and
+ * who did not.
+ *
+ * Pressing the arrow you already pressed takes the vote back. That lives in
+ * lib/wall where it belongs; this only says which way it was pressed.
+ */
+function Karma({ note, wall, open, onOpen }: {
+  note: Note; wall: Wall; open: boolean; onOpen: () => void
+}) {
+  const mine = wall.myVote.get(note.id)
+  const [said, setSaid] = useState<string | null>(null)
+
+  const cast = async (want: 1 | -1) => {
+    setSaid(null)
+    try { await wall.vote(note.id, want) } catch (e) { setSaid(plainly(e)) }
+  }
+
+  return (
+    <div className="karma">
+      <button type="button" aria-label="upvote" disabled={!wall.me}
+        className={mine === 1 ? 'arrow is-up' : 'arrow'}
+        onClick={() => { void cast(1) }}>▲</button>
+
+      <button type="button" className={open ? 'karma-n is-on' : 'karma-n'}
+        aria-expanded={open} aria-label={`${note.karma} karma, see who voted`}
+        onClick={onOpen}>{note.karma}</button>
+
+      <button type="button" aria-label="downvote" disabled={!wall.me}
+        className={mine === -1 ? 'arrow is-down' : 'arrow'}
+        onClick={() => { void cast(-1) }}>▼</button>
+
+      {said && <span className="oops">{said}</span>}
+    </div>
+  )
+}
+
+function Floot({ note, wall }: { note: Note; wall: Wall }) {
+  const [editing, setEditing] = useState(false)
+  const [quoting, setQuoting] = useState(false)
+  const [quote, setQuote] = useState('')
+  /* The comments open under the floot; the votes open over the page. A
+     list of names is a glance, not a place — it wants to be dismissed
+     rather than scrolled past, which is what an overlay is for. */
+  const [talking, setTalking] = useState(false)
+  const [votesUp, setVotesUp] = useState(false)
+  const [reply, setReply] = useState('')
+  const [body, setBody] = useState(note.body)
+  const [fudge, setFudge] = useState(String(note.karma_fudge))
+  const [said, setSaid] = useState<string | null>(null)
+
+  const mine = wall.me?.id === note.author
+  const votes = wall.voters.filter((v) => v.note_id === note.id)
+  const realUp = votes.filter((v) => v.vote === 1)
+  const realDown = votes.filter((v) => v.vote === -1)
+
+  /**
+   * The bots a moderator's adjustment stands for.
+   *
+   * Invented here and nowhere else — there are no rows for these, and the
+   * two lists keep the real voters first and in front. That is the point
+   * of `karma_fudge` being a column of its own rather than fake votes: a
+   * number can be made to say anything, and the people behind it are
+   * still only the ones who pressed an arrow. The bots are what the
+   * difference looks like, named so nobody mistakes them for anybody.
+   */
+  const SHOWN = 40
+  const bots = (n: number, from: number) => Array.from({ length: n }, (_, i) => ({
+    voter: `bot${from + i}`,
+    username: `bot${from + i}`,
+    display: `Bot ${from + i}`,
+    avatar: '',
+    bot: true,
+  }))
+
+  /* Where the real people stop. The list is already built real-first, but
+     "first" only tells a reader anything if they can see where the line
+     is — otherwise a row of faces is a row of faces and Bot 3 reads as
+     somebody's username. */
+  const edge = (real: number, fake: number) =>
+    real > 0 && fake > 0 ? real : -1
+  const adj = note.karma_fudge
+  const up = [...realUp, ...(adj > 0 ? bots(Math.min(adj, SHOWN), 1) : [])]
+  const down = [...realDown, ...(adj < 0 ? bots(Math.min(-adj, SHOWN), 1) : [])]
+  /* A moderator can type 400. Forty faces is already more than anybody
+     reads, and four hundred is a page of them. */
+  const moreUp = adj > SHOWN ? adj - SHOWN : 0
+  const moreDown = -adj > SHOWN ? -adj - SHOWN : 0
+  const kids = wall.comments.filter((c) => c.reply_to === note.id)
+  const quoted = note.refloot_of !== null && note.quoted_username
+
+  const run = async (job: Promise<void>) => {
+    setSaid(null)
+    try { await job } catch (e) { setSaid(plainly(e)) }
+  }
+
+  return (
+    <li className="floot">
+      <div className="floot-left">
+        <Face who={note} />
+        <Karma note={note} wall={wall} open={votesUp}
+          onOpen={() => setVotesUp((v) => !v)} />
+      </div>
+
+      <div className="floot-body">
+        <p className="floot-head">
+          <Names who={shown(wall, note, note.author)} />
+          <span className="floot-when">{stamp(note.posted)}</span>
+          {note.edited_by && <span className="floot-edited">edited by {note.edited_by}</span>}
+        </p>
+
+        {quoted && !note.body && <p className="floot-did">reflooted</p>}
+
+        {editing ? (
+          <form className="floot-edit" onSubmit={async (e) => {
+            e.preventDefault()
+            await run(wall.modNote(note.id, body).then(() => setEditing(false)))
+          }}>
+            <textarea value={body} onChange={(e) => setBody(e.target.value)}
+              rows={3} maxLength={1000} aria-label="rewrite this floot" />
+            <p className="row">
+              <button type="submit" className="btn btn-go">save</button>
+              <button type="button" className="btn"
+                onClick={() => { setBody(note.body); setEditing(false) }}>cancel</button>
+            </p>
+          </form>
+        ) : (
+          note.body && <p className="floot-text">{note.body}</p>
+        )}
+
+        {quoted && (
+          <blockquote className="quoted">
+            <Face who={{ display: note.quoted_display ?? '?', avatar: note.quoted_avatar ?? '' }} />
+            <span className="quoted-body">
+              <Names who={{
+                display: note.quoted_display ?? '?',
+                username: note.quoted_username ?? '?',
+              }} />
+              <span className="quoted-text">{note.quoted_body}</span>
             </span>
-          </label>
-          <p className="door-go">
-            <button type="submit" className="wall-lock" disabled={busy}>
-              {busy ? 'Saving' : 'Save'}
-            </button>
-          </p>
+          </blockquote>
+        )}
+
+        <p className="floot-acts">
+          <button type="button"
+            className={quoting ? 'act act-refloot is-on' : 'act act-refloot'}
+            disabled={!wall.me} aria-expanded={quoting}
+            onClick={() => { setSaid(null); setQuoting((q) => !q) }}>
+            ⇄ <b>{note.refloots}</b>
+          </button>
+
+          <button type="button"
+            className={talking ? 'act act-open is-on' : 'act act-open'}
+            aria-expanded={talking} onClick={() => setTalking((t) => !t)}>
+            <Bubble /> <b>{note.comments}</b>
+          </button>
+
+          {/* Rainbow means "somebody else's". Editing your own floot still
+              needs the moderator power — nobody else can edit theirs — but
+              it is not reaching into another person's words, and marking it
+              as though it were made the badge mean less everywhere else it
+              appears. */}
+          {wall.mod && !editing && (
+            <button type="button" className={mine ? 'act' : 'modbtn'}
+              onClick={() => setEditing(true)}>edit</button>
+          )}
+          {(mine || wall.mod) && !editing && (
+            <button type="button" className="act act-drop"
+              onClick={() => { void run(wall.unsay(note.id)) }}>delete</button>
+          )}
+        </p>
+
+        {quoting && (
+          <form className="quoting" onSubmit={async (e) => {
+            e.preventDefault()
+            await run(wall.refloot(note.id, quote.trim()).then(() => {
+              setQuote(''); setQuoting(false)
+            }))
+          }}>
+            <textarea value={quote} onChange={(e) => setQuote(e.target.value)}
+              rows={2} maxLength={1000} placeholder="add something, or don't"
+              aria-label="say something with your refloot" />
+            <p className="row">
+              <button type="submit" className="btn btn-go">refloot</button>
+              <button type="button" className="btn"
+                onClick={() => { setQuote(''); setQuoting(false) }}>cancel</button>
+            </p>
+          </form>
+        )}
+
+        {/* Over the page, not under the floot. A list of names is a
+            glance: you open it, you look, you dismiss it — which is an
+            overlay, and this is the site's own one, so escape and the
+            scrim and the focus return all behave the way they do
+            everywhere else.
+
+            The portal puts it in <body>, outside .friends, so none of the
+            page's font or lower case reaches it by inheritance. Hence the
+            wrapper. */}
+        {votesUp && (
+          <Sheet onClose={() => setVotesUp(false)} label="who voted">
+            <div className="flutter-pop">
+              <p className="sheet-eyebrow">{note.karma} karma</p>
+              <h2 className="sheet-title">who voted</h2>
+
+              <div className="pop-votes">
+                <div className="pop-box">
+                  <span className="pop-head">▲ up · {realUp.length + Math.max(adj, 0)}</span>
+                  {up.length === 0 ? <p className="quiet">nobody</p> : (
+                    <ul className="pop-list">
+                      {up.map((v, i) => (
+                        <Fragment key={v.voter}>
+                          {i === edge(realUp.length, up.length - realUp.length) && (
+                            <li className="pop-split" aria-hidden="true" />
+                          )}
+                          <li>
+                            <Face who={v} />
+                            <Names who={{ display: v.display, username: v.username }} />
+                          </li>
+                        </Fragment>
+                      ))}
+                      {moreUp > 0 && <li className="quiet">and {moreUp} more bots</li>}
+                    </ul>
+                  )}
+                </div>
+                <div className="pop-box">
+                  <span className="pop-head">▼ down · {realDown.length + Math.max(-adj, 0)}</span>
+                  {down.length === 0 ? <p className="quiet">nobody</p> : (
+                    <ul className="pop-list">
+                      {down.map((v, i) => (
+                        <Fragment key={v.voter}>
+                          {i === edge(realDown.length, down.length - realDown.length) && (
+                            <li className="pop-split" aria-hidden="true" />
+                          )}
+                          <li>
+                            <Face who={v} />
+                            <Names who={{ display: v.display, username: v.username }} />
+                          </li>
+                        </Fragment>
+                      ))}
+                      {moreDown > 0 && <li className="quiet">and {moreDown} more bots</li>}
+                    </ul>
+                  )}
+                </div>
+              </div>
+
+              {/* Shown with its parts, so a moderator can see what they are
+                  overriding rather than only the total — and so the two
+                  lists above stay the people who actually pressed an arrow,
+                  whatever the number ends up saying. */}
+              {wall.mod && (
+                <form className="fudge" onSubmit={async (e) => {
+                  e.preventDefault()
+                  await run(wall.modKarma(note.id, Number(fudge) || 0))
+                }}>
+                  <label className="field">
+                    <span>moderator adjustment</span>
+                    <input type="number" value={fudge}
+                      onChange={(e) => setFudge(e.target.value)} />
+                  </label>
+                  <p className="row">
+                    <button type="submit" className="modbtn">set</button>
+                  </p>
+                </form>
+              )}
+
+              {said && <p className="oops">{said}</p>}
+            </div>
+          </Sheet>
+        )}
+
+        {talking && (
+          <div className="inside">
+            {kids.length === 0 && <p className="quiet">nothing yet</p>}
+            <ul className="inside-list">
+              {kids.map((c) => (
+                <li key={c.id} className="said">
+                  <Face who={c} />
+                  <div className="said-body">
+                    <p className="floot-head">
+                      <Names who={shown(wall, c, c.author)} />
+                      <span className="floot-when">{stamp(c.posted)}</span>
+                      {c.edited_by && <span className="floot-edited">edited by {c.edited_by}</span>}
+                    </p>
+                    <p className="floot-text">{c.body}</p>
+                    {(wall.me?.id === c.author || wall.mod) && (
+                      <p className="floot-acts">
+                        <button type="button" className="act act-drop"
+                          onClick={() => { void run(wall.unsay(c.id)) }}>delete</button>
+                      </p>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            {wall.me && (
+              <form className="quoting" onSubmit={async (e) => {
+                e.preventDefault()
+                if (!reply.trim()) return
+                await run(wall.say(reply.trim(), note.id).then(() => setReply('')))
+              }}>
+                <textarea value={reply} onChange={(e) => setReply(e.target.value)}
+                  rows={2} maxLength={1000} placeholder="say something back"
+                  aria-label="your comment" />
+                <p className="row">
+                  <button type="submit" className="btn btn-go" disabled={!reply.trim()}>
+                    comment
+                  </button>
+                </p>
+              </form>
+            )}
+          </div>
+        )}
+
+        {said && <p className="oops">{said}</p>}
+      </div>
+    </li>
+  )
+}
+
+/* ------------------------------------------------------- the network */
+
+/**
+ * Everyone, as a graph.
+ *
+ * A circle rather than a force simulation, and that is a choice about
+ * honesty as much as about effort. A spring layout on eight nodes settles
+ * somewhere arbitrary, moves every time the page loads, and invites a
+ * reader to see meaning in a distance that has none. On a circle every
+ * node is equally placed, the only thing that carries information is which
+ * chords exist, and it is the same picture every time.
+ *
+ * Hovering lifts one person out: their chords go solid, their friends stay
+ * lit, everyone else dims. That is the whole interaction, and it answers
+ * "who does this person know" without a click or a second view.
+ *
+ * Deliberately not 2010s — no bevel, no gradient. Hairlines and one red,
+ * which is the rest of the site.
+ */
+function Graph({
+  wall, lit, onLit, onPick, picked, onNode, person, onBlank,
+}: {
+  wall: Wall
+  lit: string | null
+  onLit: (id: string | null) => void
+  /** A moderator clicking an edge; absent for everybody else. */
+  onPick?: (bond: Bond) => void
+  picked?: Bond | null
+  /** Clicking somebody opens their bar. */
+  onNode?: (id: string) => void
+  person?: string | null
+  /** A click on the empty field, which lets go of whatever was selected. */
+  onBlank?: () => void
+}) {
+  const folk = wall.folk
+  /* Every bond this person can see, accepted or not. A pending one is
+     drawn dashed — the line is there because somebody asked, and it is not
+     solid because nobody has answered.
+     
+     Only YOUR pending requests appear, and that is the policy rather than
+     an omission: an accepted friendship is public to the room, an
+     unanswered request is between the two people in it. So the dashed
+     lines on this graph are always your own. */
+  const edges = wall.bonds
+
+  if (folk.length < 2) {
+    return <p className="quiet graph-bare">a graph needs two people</p>
+  }
+
+  const R = 140
+  const PAD = 34
+  const size = (R + PAD) * 2
+
+  const at = new Map(folk.map((p, i) => {
+    /* Starting at the top and going clockwise, so the order on screen
+       matches the order people joined rather than looking shuffled. */
+    const a = (i / folk.length) * Math.PI * 2 - Math.PI / 2
+    return [p.id, { x: R + PAD + Math.cos(a) * R, y: R + PAD + Math.sin(a) * R }]
+  }))
+
+  /* Who is lit: the hovered person and everyone they know. */
+  const near = new Set<string>()
+  if (lit) {
+    near.add(lit)
+    for (const e of edges) {
+      /* Accepted only. Somebody you have asked is not yet somebody you
+         know, and lighting them as though they were would overstate it. */
+      if (!e.yes) continue
+      if (e.asker === lit) near.add(e.asked)
+      if (e.asked === lit) near.add(e.asker)
+    }
+  }
+  const dim = (id: string) => lit !== null && !near.has(id)
+
+  return (
+    <figure className="graph">
+      {/* A click that lands on the field rather than on anything in it
+          lets go. The lines and the nodes stop the event, so "off a line"
+          means exactly that — and it is on the svg rather than the figure
+          so the legend and the button in the corner are not a way to
+          deselect by accident. */}
+      <svg viewBox={`0 0 ${size} ${size}`} role="img"
+        onClick={() => onBlank?.()}
+        aria-label={`${folk.length} people and ${edges.length} friendships`}>
+        <defs>
+          {/* The head on a request, so a dashed line says who asked whom
+              rather than only that somebody did. `auto-start-reverse` is
+              not needed — these only ever point one way. */}
+          <marker id="askhead" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="5" markerHeight="5" orient="auto">
+            <path d="M0 0 10 5 0 10z" fill="#9AA3AD" />
+          </marker>
+          <marker id="askhead-on" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="5" markerHeight="5" orient="auto">
+            <path d="M0 0 10 5 0 10z" fill="#C43030" />
+          </marker>
+          {folk.map((p) => (
+            <clipPath key={p.id} id={`clip-${p.id}`}>
+              <circle cx="0" cy="0" r="17" />
+            </clipPath>
+          ))}
+          {folk.map((p) => (
+            <clipPath key={`b-${p.id}`} id={`clipb-${p.id}`}>
+              <circle cx="20" cy="20" r="20" />
+            </clipPath>
+          ))}
+        </defs>
+
+        {edges.map((e) => {
+          const a = at.get(e.asker)
+          const b = at.get(e.asked)
+          if (!a || !b) return null
+
+          /* An arrowhead sitting under the node it points at is an
+             arrowhead nobody sees, so a directed line stops short of the
+             circle rather than at its centre. 24 is the ring's 18 plus a
+             little air. */
+          const dx = b.x - a.x
+          const dy = b.y - a.y
+          const len = Math.hypot(dx, dy) || 1
+          const end = e.yes
+            ? b
+            : { x: b.x - (dx / len) * 24, y: b.y - (dy / len) * 24 }
+          const on = lit !== null && (e.asker === lit || e.asked === lit)
+          const isPicked = picked?.asker === e.asker && picked?.asked === e.asked
+          const cls = [
+            'graph-edge', e.yes ? '' : 'is-asked',
+            on ? 'is-on' : '', isPicked ? 'is-picked' : '',
+          ].filter(Boolean).join(' ')
+          return (
+            <g key={`${e.asker}-${e.asked}`}>
+              <line
+                className={cls}
+                x1={a.x} y1={a.y} x2={end.x} y2={end.y}
+                markerEnd={e.yes ? undefined : `url(#askhead${on ? '-on' : ''})`}
+                opacity={lit !== null && !on ? 0.12 : undefined}
+              />
+              {/* The thing you can actually hit. A 1px line is a 1px
+                  target; this is the same line at 14px and invisible,
+                  which is the only way a chord is clickable without
+                  drawing a chord nobody would want to look at. */}
+              {onPick && (
+                <line
+                  className="graph-hit"
+                  x1={a.x} y1={a.y} x2={end.x} y2={end.y}
+                  onClick={(ev) => { ev.stopPropagation(); onPick(e) }}
+                >
+                  <title>{`change this friendship`}</title>
+                </line>
+              )}
+            </g>
+          )
+        })}
+
+        {folk.map((p) => {
+          const at_ = at.get(p.id)!
+          return (
+            <g
+              key={p.id}
+              className={[
+                'graph-node',
+                p.id === lit ? 'is-lit' : '',
+                dim(p.id) ? 'is-dim' : '',
+                p.id === person ? 'is-first' : '',
+              ].filter(Boolean).join(' ')}
+              onClick={(ev) => { ev.stopPropagation(); onNode?.(p.id) }}
+              transform={`translate(${at_.x} ${at_.y})`}
+              onMouseEnter={() => onLit(p.id)}
+              onMouseLeave={() => onLit(null)}
+              onFocus={() => onLit(p.id)}
+              onBlur={() => onLit(null)}
+              tabIndex={0}
+              role="button"
+              aria-label={`${p.display}, @${p.username}`}
+            >
+              <circle className="graph-ring" r="18" />
+              {p.avatar
+                ? <image href={p.avatar} x="-17" y="-17" width="34" height="34"
+                    clipPath={`url(#clip-${p.id})`} preserveAspectRatio="xMidYMid slice" />
+                : <g transform="translate(-17 -17) scale(0.85)" clipPath={`url(#clipb-${p.id})`}>
+                    <Nobody />
+                  </g>}
+              <text className="graph-label" textAnchor="middle" y="33">{p.display}</text>
+            </g>
+          )
+        })}
+      </svg>
+      {/* A legend instead of a sentence. Two short lines and two words
+          say what a paragraph was saying, and they sit in the corner where
+          a legend belongs rather than under the thing they describe. */}
+      <div className="graph-corner">
+        <ul className="graph-key" aria-hidden="true">
+          <li><svg viewBox="0 0 26 2"><line x1="0" y1="1" x2="26" y2="1" /></svg>friends</li>
+          <li><svg viewBox="0 0 26 2"><line x1="0" y1="1" x2="26" y2="1" strokeDasharray="4 4" /></svg>asked</li>
+        </ul>
+      </div>
+    </figure>
+  )
+}
+
+/**
+ * The clicked edge, and what can be done to it.
+ *
+ * This replaced a list of every friendship. The list worked and was also a
+ * second place the same information lived: the graph already draws every
+ * bond, so the thing to act on is the line you can see rather than a row
+ * repeating it underneath. Clicking a chord selects it; the controls apply
+ * to that pair.
+ *
+ * The maker stays, because an edge that does not exist cannot be clicked —
+ * without it a moderator could remove friendships and never make one.
+ */
+/**
+ * Whatever is selected on the graph, and what can be done to it.
+ *
+ * One bar for two kinds of selection, because they are the same question
+ * asked of different things: a line, or a person. Clicking either fills
+ * it; clicking the empty field empties it; nothing selected means no bar
+ * at all, since an empty bordered strip under the graph reads as something
+ * that failed to load.
+ *
+ * It replaced a drawing mode — press a button, click two nodes. That
+ * worked and was a mode, which is a thing a reader has to remember they
+ * are in. A dropdown on a person's own bar says who it is adding a friend
+ * to without being remembered.
+ */
+function BondBar({ wall, picked, person, onDone }: {
+  wall: Wall
+  picked: Bond | null
+  person: string | null
+  onDone: () => void
+}) {
+  const [add, setAdd] = useState('')
+  const [said, setSaid] = useState<string | null>(null)
+  const who = (id: string) => wall.folk.find((p) => p.id === id)
+
+  const run = async (job: Promise<void>) => {
+    setSaid(null)
+    try { await job } catch (e) { setSaid(plainly(e)) }
+  }
+
+  const them = person ? who(person) : null
+
+  /* Accepted bonds only. A pending request is not a friend, and the count
+     is one everybody can see — `yes` rows are readable by every member,
+     so this is the same number for whoever is looking. */
+  const theirFriends = person
+    ? wall.bonds.filter((b) => b.yes && (b.asker === person || b.asked === person))
+    : []
+
+  /* Who is left to add: not them, and nobody they already have a row with
+     in either direction. Offering somebody already friends would be a
+     dropdown entry whose only outcome is a duplicate-key error. */
+  const spare = person
+    ? wall.folk.filter((p) => p.id !== person && !wall.bonds.some(
+      (b) => (b.asker === person && b.asked === p.id) || (b.asker === p.id && b.asked === person),
+    ))
+    : []
+
+  if (!picked && !them && !said) return null
+
+  return (
+    <div className="bonds">
+      <p className="bonds-one">
+        {them && (
+          <>
+            <Face who={them} />
+            <Names who={shown(wall, them, them.id)} />
+            <span className="quiet">
+              {theirFriends.length} friend{theirFriends.length === 1 ? '' : 's'}
+            </span>
+            {them.bio && <span className="desk-bio">{them.bio}</span>}
+          </>
+        )}
+
+        {picked && (
+          <>
+            <span className="bonds-pair">
+              {who(picked.asker)?.display ?? '?'}
+              <span className="bonds-arrow">{picked.yes ? '↔' : '→'}</span>
+              {who(picked.asked)?.display ?? '?'}
+            </span>
+            <span className="mod-acts">
+              {!picked.yes && (
+                <button type="button" className="modbtn is-force"
+                  onClick={() => { void run(wall.modBond(picked.asker, picked.asked, true)) }}>
+                  force
+                </button>
+              )}
+              <button type="button" className="modbtn is-kill"
+                onClick={() => { void run(wall.modUnbond(picked.asker, picked.asked).then(onDone)) }}>
+                remove
+              </button>
+            </span>
+          </>
+        )}
+
+        {(picked || them) && (
+          <button type="button" className="act" onClick={onDone}>done</button>
+        )}
+
+        {said && <span className="oops">{said}</span>}
+      </p>
+
+      {/* A moderator giving this person a friend. The select names the
+          other half; the person it is being added to is the one whose bar
+          this is. */}
+      {them && wall.mod && (
+        <form className="bonds-make" onSubmit={async (e) => {
+          e.preventDefault()
+          if (!add) { setSaid('pick somebody'); return }
+          await run(wall.modMakeBond(them.id, add).then(() => setAdd('')))
+        }}>
+          <span className="pop-head">add friend</span>
+          <select value={add} onChange={(e) => setAdd(e.target.value)}
+            aria-label={`add a friend for ${them.display}`}>
+            <option value="">somebody…</option>
+            {spare.map((p) => <option key={p.id} value={p.id}>{p.display}</option>)}
+          </select>
+          <button type="submit" className="modbtn" disabled={spare.length === 0}>add</button>
         </form>
       )}
     </div>
   )
 }
 
-/* ------------------------------------------------------------- a note */
-
-function Said({ note, wall }: { note: Note; wall: Wall }) {
-  const [editing, setEditing] = useState(false)
-  const [body, setBody] = useState(note.body)
-  const [said, setSaid] = useState<string | null>(null)
-  const mine = wall.me?.id === note.author
-
-  const when = new Date(note.posted).toLocaleDateString('en-NZ', {
-    day: 'numeric', month: 'short', year: 'numeric',
-  })
-
-  const run = async (job: Promise<void>) => {
-    setSaid(null)
-    try { await job } catch (e) { setSaid(plainly(e)) }
-  }
-
-  return (
-    <li className="said">
-      <Face person={note} />
-      <div className="said-body">
-        <p className="said-head">
-          <span className="said-name">{note.username}</span>
-          {note.is_mod && <span className="mod-tag">mod</span>}
-          <span className="said-when">{when}</span>
-          {note.edited_by && <span className="said-edited">edited by {note.edited_by}</span>}
-        </p>
-
-        {editing ? (
-          <form
-            className="said-edit"
-            onSubmit={async (e) => {
-              e.preventDefault()
-              await run(wall.modNote(note.id, body).then(() => setEditing(false)))
-            }}
-          >
-            <textarea value={body} onChange={(e) => setBody(e.target.value)}
-              rows={3} maxLength={1000} aria-label="Rewrite this note" />
-            <p className="door-go">
-              <button type="submit" className="wall-lock">Save</button>
-              <button type="button" className="wall-lock"
-                onClick={() => { setBody(note.body); setEditing(false) }}>Cancel</button>
-            </p>
-          </form>
-        ) : (
-          <p className="said-text">{note.body}</p>
-        )}
-
-        {(mine || wall.mod) && !editing && (
-          <p className="said-acts">
-            {wall.mod && (
-              <button type="button" className="said-act" onClick={() => setEditing(true)}>
-                Edit
-              </button>
-            )}
-            <button type="button" className="said-act is-drop"
-              onClick={() => { void run(wall.unsay(note.id)) }}>
-              Delete
-            </button>
-          </p>
-        )}
-
-        {said && <p className="door-said">{said}</p>}
-      </div>
-    </li>
+/** How I stand with somebody, from the one row that records it. */
+function standing(wall: Wall, otherId: string) {
+  const me = wall.me?.id
+  const row = wall.bonds.find(
+    (b) => (b.asker === me && b.asked === otherId) || (b.asker === otherId && b.asked === me),
   )
+  if (!row) return 'none' as const
+  if (row.yes) return 'friends' as const
+  return row.asker === me ? ('asked' as const) : ('asking' as const)
 }
 
-/* ---------------------------------------------------------- the desk */
-
-function Desk({ wall }: { wall: Wall }) {
-  const [open, setOpen] = useState(false)
-  const [editing, setEditing] = useState<Person | null>(null)
-  const [bio, setBio] = useState('')
-  const [avatar, setAvatar] = useState('')
+function Network({ wall }: { wall: Wall }) {
   const [said, setSaid] = useState<string | null>(null)
-
-  if (!wall.mod) return null
-
-  const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (file) setAvatar(await shrink(file))
-  }
-
+  const [lit, setLit] = useState<string | null>(null)
+  const [picked, setPicked] = useState<Bond | null>(null)
+  const [person, setPerson] = useState<string | null>(null)
   const run = async (job: Promise<void>) => {
     setSaid(null)
     try { await job } catch (e) { setSaid(plainly(e)) }
   }
 
-  return (
-    <div className="desk">
-      <p className="desk-head">
-        <button type="button" className="wall-lock" onClick={() => setOpen((o) => !o)}>
-          {open ? 'Close the desk' : `Moderator desk · ${wall.folk.length} people`}
-        </button>
-        {said && <span className="door-said">{said}</span>}
-      </p>
+  const others = wall.folk.filter((p) => p.id !== wall.me?.id)
+  const bondWith = (id: string) => wall.bonds.find(
+    (b) => (b.asker === wall.me?.id && b.asked === id)
+      || (b.asker === id && b.asked === wall.me?.id),
+  )
 
-      {open && (
-        <ul className="desk-list">
-          {wall.folk.map((p) => (
-            <li key={p.id} className="desk-row">
-              <Face person={p} />
-              <span className="desk-who">
-                <span className="said-name">{p.username}</span>
-                {p.is_mod && <span className="mod-tag">mod</span>}
-                {p.bio && <span className="desk-bio">{p.bio}</span>}
-              </span>
+  return (
+    <div className="network">
+      {/* Edges are a moderator's to change; a person is anybody's to look
+          at, so the node handler is not gated. */}
+      <Graph
+        wall={wall} lit={lit} onLit={setLit}
+        picked={picked} onPick={wall.mod ? (b) => { setPerson(null); setPicked(b) } : undefined}
+        person={person} onNode={(id) => { setPicked(null); setPerson(id) }}
+        onBlank={() => { setPicked(null); setPerson(null) }}
+      />
+      <BondBar
+        wall={wall} picked={picked} person={person}
+        onDone={() => { setPicked(null); setPerson(null) }}
+      />
+
+      <ul className="desk">
+        {said && <li className="desk-row"><span className="oops">{said}</span></li>}
+        {others.length === 0 && (
+          <li className="desk-row"><span className="quiet">nobody else is here yet</span></li>
+        )}
+        {others.map((p) => {
+          const how = standing(wall, p.id)
+          return (
+            <li
+              key={p.id}
+              className={p.id === lit ? 'desk-row is-lit' : 'desk-row'}
+              onMouseEnter={() => setLit(p.id)}
+              onMouseLeave={() => setLit(null)}
+            >
+              <Face who={p} />
+              <span className="desk-who"><Names who={shown(wall, p, p.id)} /></span>
               <span className="desk-acts">
-                <button type="button" className="said-act" onClick={() => {
-                  setEditing(p); setBio(p.bio); setAvatar(p.avatar)
-                }}>Edit</button>
-                {p.id !== wall.me?.id && (
-                  <>
-                    <button type="button" className="said-act"
+                {/* A moderator's reach over this person, on this person's
+                    row rather than on a desk two navigations away. Set
+                    apart from the friendship controls beside them, because
+                    "unfriend" undoes something of mine and "remove"
+                    deletes somebody. */}
+                {wall.mod && (
+                  <span className="mod-acts">
+                    <button type="button" className="modbtn is-rank"
                       onClick={() => { void run(wall.modAnoint(p.id, !p.is_mod)) }}>
-                      {p.is_mod ? 'Demote' : 'Promote'}
+                      {p.is_mod ? 'demote' : 'promote'}
                     </button>
-                    <button type="button" className="said-act is-drop"
-                      onClick={() => { void run(wall.modDropPerson(p.id)) }}>
-                      Remove
-                    </button>
+                    {/* Forcing only, same as on the graph. When you are
+                        already friends with somebody the row beside this
+                        already offers `unfriend`, which deletes the bond —
+                        a second button that half-undid it was two ways to
+                        do one thing and one of them was the strange one. */}
+                    {bondWith(p.id) && how !== 'friends' && (
+                      <button type="button" className="modbtn is-force"
+                        onClick={() => {
+                          const b = bondWith(p.id)!
+                          void run(wall.modBond(b.asker, b.asked, true))
+                        }}>
+                        force
+                      </button>
+                    )}
+                    {/* The one action on this page that cannot be undone
+                        and takes other things with it: removing somebody
+                        cascades to their floots, comments, votes and
+                        messages. Everything else here is a toggle. The
+                        cascade is in the question because a confirm that
+                        only repeats the button teaches people to press
+                        through it. */}
+                    <button type="button" className="modbtn is-kill"
+                      onClick={() => {
+                        const sure = window.confirm(
+                          `remove ${p.display} from flutterer?\n\n`
+                          + 'their floots, comments, votes and messages go too, and this cannot be undone.',
+                        )
+                        if (sure) void run(wall.modDropPerson(p.id))
+                      }}>delete user</button>
+                  </span>
+                )}
+                {how === 'none' && (
+                  <button type="button" className="ask"
+                    onClick={() => { void run(wall.ask(p.id)) }}>add friend</button>
+                )}
+                {how === 'asked' && (
+                  <>
+                    <span className="ask is-waiting">asked</span>
+                    <button type="button" className="ask is-plain"
+                      onClick={() => { void run(wall.unbond(p.id)) }}>cancel</button>
+                  </>
+                )}
+                {how === 'asking' && (
+                  <>
+                    <button type="button" className="ask"
+                      onClick={() => { void run(wall.accept(p.id)) }}>accept</button>
+                    <button type="button" className="ask is-plain"
+                      onClick={() => { void run(wall.unbond(p.id)) }}>ignore</button>
+                  </>
+                )}
+                {how === 'friends' && (
+                  <>
+                    <span className="ask is-plain">already friends</span>
+                    <button type="button" className="ask is-plain"
+                      onClick={() => { void run(wall.unbond(p.id)) }}>unfriend</button>
                   </>
                 )}
               </span>
-
-              {editing?.id === p.id && (
-                <form
-                  className="desk-edit"
-                  onSubmit={async (e) => {
-                    e.preventDefault()
-                    await run(wall.modProfile(p.id, bio, avatar).then(() => setEditing(null)))
-                  }}
-                >
-                  <label className="field">
-                    <span>Their line</span>
-                    <input value={bio} onChange={(e) => setBio(e.target.value)} maxLength={140} />
-                  </label>
-                  <label className="field">
-                    <span>Their face</span>
-                    <span className="field-file">
-                      <input type="file" accept="image/*" onChange={pick} />
-                      {avatar && <img className="face" src={avatar} alt="" />}
-                    </span>
-                  </label>
-                  <p className="door-go">
-                    <button type="submit" className="wall-lock">Save</button>
-                    <button type="button" className="wall-lock"
-                      onClick={() => setEditing(null)}>Cancel</button>
-                  </p>
-                </form>
-              )}
             </li>
-          ))}
-        </ul>
-      )}
+          )
+        })}
+      </ul>
     </div>
   )
 }
 
-/* ---------------------------------------------------------------- all */
+/* ----------------------------------------------------------- the dms */
+
+/**
+ * Two columns and a thread.
+ *
+ * From on the left, to on the right, pick one in each. This replaced a
+ * list of conversations, and the reason is reach: a list can only offer
+ * the pairs that already have messages in them, so a moderator browsing
+ * other people's could see the ones that exist and not ask about the ones
+ * that do not. Two columns offer every combination there is.
+ *
+ * What comes back is the conversation BOTH ways, not just from→to. A
+ * thread with one side of it missing is not a thread, and the policy
+ * decides what is in it: an ordinary member picking two other people gets
+ * nothing, which is correct and needs no special case here.
+ */
+function Dms({ wall }: { wall: Wall }) {
+  const me = wall.me?.id ?? ''
+  const [from, setFrom] = useState(me)
+  const [to, setTo] = useState('')
+  const [body, setBody] = useState('')
+  const [editing, setEditing] = useState<number | null>(null)
+  const [draft, setDraft] = useState('')
+  const [said, setSaid] = useState<string | null>(null)
+  const who = (id: string) => wall.folk.find((p) => p.id === id)
+
+  const run = async (job: Promise<void>) => {
+    setSaid(null)
+    try { await job } catch (e) { setSaid(plainly(e)) }
+  }
+
+  const pair = from && to && from !== to
+  const thread = pair
+    ? wall.dms.filter((d) =>
+      (d.sender === from && d.getter === to) || (d.sender === to && d.getter === from))
+    : []
+
+  /* Anybody may write as themselves; a moderator may write as the person
+     in the "from" column. The second is a different thing from editing —
+     it invents the sending rather than changing words somebody chose — so
+     the row records who really did it and the message says so. */
+  const asMe = pair && from === me
+  const canSend = pair && (asMe || wall.mod)
+
+  const column = (value: string, set: (v: string) => void, label: string) => (
+    <ul className="dms-col" aria-label={label}>
+      {/* Nobody messages themselves, and the database refuses it, so the
+          one person who cannot be a "to" is not offered as one. A
+          moderator still sees everybody in both columns, because for them
+          the pair is somebody else's. */}
+      {wall.folk.filter((p) => wall.mod || p.id !== me).map((p) => (
+        <li key={p.id}>
+          <button type="button"
+            className={p.id === value ? 'dms-pick is-here' : 'dms-pick'}
+            onClick={() => { set(p.id); setEditing(null) }}>
+            <Face who={p} />
+            <span className="dms-pick-who">
+              <Names who={shown(wall, p, p.id)} />
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+
+  return (
+    <div className="dms">
+      {/* Only a moderator gets a "from". For everybody else it is always
+          themselves — the column would have had one usable row in it, and
+          offering a choice that is not one is worse than not offering it.
+          `from` is already seeded to me, so there is nothing to set. */}
+      <div className={wall.mod ? 'dms-pickers' : 'dms-pickers is-one'}>
+        {wall.mod && (
+          <div>
+            <span className="pop-head">from</span>
+            {column(from, setFrom, 'from')}
+          </div>
+        )}
+        <div>
+          <span className="pop-head">to</span>
+          {column(to, setTo, 'to')}
+        </div>
+      </div>
+
+      <div className="dms-thread">
+        {!pair ? (
+          <p className="quiet">{wall.mod ? 'pick a from and a to' : 'pick somebody'}</p>
+        ) : (
+          <>
+            <p className="pop-head">
+              {who(from)?.display} ↔ {who(to)?.display}
+            </p>
+            {thread.length === 0 && <p className="quiet">nothing between them</p>}
+            <ul className="dms-list">
+              {thread.map((d) => (
+                <li key={d.id} className={d.sender === me ? 'dm is-mine' : 'dm'}>
+                  {me !== d.sender && (
+                    <span className="dm-who">{who(d.sender)?.display}</span>
+                  )}
+
+                  {editing === d.id ? (
+                    <form onSubmit={async (e) => {
+                      e.preventDefault()
+                      await run(wall.modDm(d.id, draft).then(() => setEditing(null)))
+                    }}>
+                      <textarea value={draft} onChange={(e) => setDraft(e.target.value)}
+                        rows={2} maxLength={2000} aria-label="rewrite this message" />
+                      <p className="row">
+                        <button type="submit" className="btn btn-go">save</button>
+                        <button type="button" className="btn"
+                          onClick={() => setEditing(null)}>cancel</button>
+                      </p>
+                    </form>
+                  ) : (
+                    <span className="dm-body">{d.body}</span>
+                  )}
+
+                  <span className="dm-when">
+                    {stamp(d.sent)}
+                    {d.forged_by && <> · sent by {who(d.forged_by)?.display ?? 'a mod'}</>}
+                    {d.edited_by && <> · edited by {who(d.edited_by)?.display ?? 'a mod'}</>}
+                  </span>
+
+                  {(wall.mod || d.sender === me) && editing !== d.id && (
+                    <span className="dm-acts">
+                      {wall.mod && (
+                        <button type="button"
+                          className={d.sender === me ? 'act' : 'modbtn'}
+                          onClick={() => { setDraft(d.body); setEditing(d.id) }}>edit</button>
+                      )}
+                      <button type="button" className="act act-drop"
+                        onClick={() => { void run(wall.dropDm(d.id)) }}>delete</button>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+
+            {canSend && (
+              <form className="row" onSubmit={async (e) => {
+                e.preventDefault()
+                if (!body.trim()) return
+                await run(wall.sendDm(to, body.trim(), asMe ? undefined : from)
+                  .then(() => setBody('')))
+              }}>
+                <input value={body} onChange={(e) => setBody(e.target.value)}
+                  maxLength={2000}
+                  placeholder={asMe ? 'message' : `as ${who(from)?.display}`}
+                  aria-label="your message" />
+                {/* Rainbow only when the words will not be yours. */}
+                <button type="submit"
+                  className={asMe ? 'btn btn-go' : 'modbtn'}
+                  disabled={!body.trim()}>send</button>
+              </form>
+            )}
+
+            {said && <p className="oops">{said}</p>}
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------------ all */
 
 export default function Wall() {
   const wall = useWall()
@@ -373,52 +1433,95 @@ export default function Wall() {
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<string | null>(null)
 
-  const post = async (e: React.FormEvent) => {
+  const floot = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!body.trim()) return
-    setBusy(true)
-    setSaid(null)
+    setBusy(true); setSaid(null)
     try { await wall.say(body.trim()); setBody('') }
-    catch (err) { setSaid(plainly(err)) }
-    finally { setBusy(false) }
+    catch (err) { setSaid(plainly(err)) } finally { setBusy(false) }
   }
 
+  /* One screen at a time, the feed being where you land. Tabs rather than
+     toggles: with three things that can each be open or shut you can have
+     the network, the inbox and the desk stacked above a timeline nobody
+     can see, and none of them is a thing you do while reading the other
+     two. Pressing the screen you are already on does nothing, which is
+     what a tab does and what a toggle does not. */
+  /* No moderator screen. The powers live where the things they act on
+     live — a floot's edit button is on the floot, a person's is on their
+     row, a message's is on the message. A separate desk meant every
+     moderator action was two navigations away from the thing it changed,
+     and listed people in a second place that had to be kept in step with
+     the first. */
+  const [panel, setPanel] = useState<'feed' | 'friends' | 'dms' | 'me'>('feed')
+  const tab = (which: typeof panel) => ({
+    type: 'button' as const,
+    className: panel === which ? 'btn btn-go' : 'btn',
+    'aria-pressed': panel === which,
+    onClick: () => setPanel(which),
+  })
+
   return (
-    <section className="wall-talk">
-      <h2 className="wall-talk-head">Say something</h2>
+    <section className="flutter">
+      <div className="flutter-top">
+        <h2 className="flutter-name">flutterer</h2>
+        {wall.me && (
+          <>
+            <button {...tab('feed')}>feed</button>
+            <button {...tab('friends')}>friends</button>
+            <button {...tab('dms')}>dms</button>
+            {/* Pressing the chip while the profile is open closes it back
+                to the feed, which is what a reader expects of the thing
+                they just pressed to get here. */}
+            <MeChip
+              wall={wall}
+              open={panel === 'me'}
+              onOpen={() => setPanel((p) => (p === 'me' ? 'feed' : 'me'))}
+            />
+          </>
+        )}
+      </div>
 
-      {wall.signedIn ? <Mine wall={wall} /> : <Door wall={wall} />}
-      <Desk wall={wall} />
+      {!wall.signedIn && <Door wall={wall} />}
 
-      {wall.me && (
-        <form className="sayer" onSubmit={post}>
+      {panel === 'me' && <Mine wall={wall} />}
+      {panel === 'friends' && <Network wall={wall} />}
+      {panel === 'dms' && <Dms wall={wall} />}
+
+      {wall.me && panel === 'feed' && (
+        <form className="sayer card" onSubmit={floot}>
           <textarea
             value={body}
             onChange={(e) => setBody(e.target.value)}
             rows={3}
             maxLength={1000}
-            placeholder="Go on then"
-            aria-label="Your comment"
+            placeholder="say watchu wanna say"
+            aria-label="your floot"
           />
-          <p className="door-go">
-            <button type="submit" className="wall-lock" disabled={busy || !body.trim()}>
-              {busy ? 'Posting' : 'Post'}
+          <p className="row">
+            <span className="count">{1000 - body.length}</span>
+            <button type="submit" className="btn btn-go" disabled={busy || !body.trim()}>
+              {busy ? 'flooting' : 'floot'}
             </button>
-            {said && <span className="door-said">{said}</span>}
+            {said && <span className="oops">{said}</span>}
           </p>
         </form>
       )}
 
-      {wall.trouble && <p className="wall-trouble">The wall is not answering: {wall.trouble}</p>}
+      {wall.trouble && <p className="oops">the wall is not answering: {wall.trouble}</p>}
 
-      {wall.notes === null ? (
-        <p className="wall-quiet">Loading…</p>
-      ) : wall.notes.length === 0 ? (
-        <p className="wall-quiet">Nobody has said anything yet.</p>
-      ) : (
-        <ul className="saids">
-          {wall.notes.map((n) => <Said key={n.id} note={n} wall={wall} />)}
-        </ul>
+      {panel === 'feed' && (
+        !wall.me ? (
+          <p className="quiet">sign in to see the floots</p>
+        ) : wall.notes === null ? (
+          <p className="quiet">loading…</p>
+        ) : wall.notes.length === 0 ? (
+          <p className="quiet">nobody has flooted yet</p>
+        ) : (
+          <ul className="floots">
+            {wall.notes.map((n) => <Floot key={n.id} note={n} wall={wall} />)}
+          </ul>
+        )
       )}
     </section>
   )
