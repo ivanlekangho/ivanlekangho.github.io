@@ -2936,40 +2936,6 @@ html[data-push='up'] .page-step-up .page-step-ring circle { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
   .knock, .knock.is-wrong { animation: none; }
 }
-
-/* The wall. Columns rather than a grid: the cards are wildly different
-   heights and a grid rules them into rows, which leaves air under every
-   short one. Columns do not promise reading order, and on a page of
-   unrelated jokes there is no order to promise. */
-.wall {
-  margin-top: var(--space-7);
-  columns: 3 17rem;
-  column-gap: var(--space-5);
-}
-
-.wall-card {
-  break-inside: avoid;
-  margin: 0 0 var(--space-5);
-  background: var(--paper-2);
-  border: 1px solid var(--rule);
-}
-
-.wall-shot { display: block; width: 100%; height: auto; }
-.wall-shot + .wall-say { border-top: 1px solid var(--rule); }
-
-.wall-say {
-  padding: var(--space-4);
-  font-size: var(--step-0); line-height: 1.45;
-  color: var(--ink);
-}
-
-.wall-by {
-  display: block; margin-top: var(--space-3);
-  color: var(--ink-3);
-  font-family: var(--font-label); font-weight: var(--label-weight);
-  font-size: 0.62rem; letter-spacing: 0.16em; text-transform: uppercase;
-}
-
 /* max-width is undone deliberately: the measure is right for prose and
    wrong for a row that ends in a button. */
 .wall-out {
@@ -2988,43 +2954,6 @@ html[data-push='up'] .page-step-up .page-step-ring circle { opacity: 1; }
 }
 .wall-lock:hover, .wall-lock:focus-visible { color: var(--accent); border-color: var(--accent); }
 .wall-lock:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-
-.wall-out-note { font-size: var(--step--1); color: var(--ink-3); }
-
-/* A card's own heading, where it has one. Set at the size of a label
-   rather than of a heading: these are captions on a wall of jokes, and a
-   step-2 serif over a clip of somebody's dorm room is a funnier joke than
-   the clip. */
-.wall-title {
-  margin: 0;
-  padding: var(--space-4) var(--space-4) 0;
-  color: var(--ink);
-  font-family: var(--font-label); font-weight: var(--label-weight);
-  font-size: 0.68rem; letter-spacing: 0.18em; text-transform: uppercase;
-}
-.wall-title + .wall-reel, .wall-title + .wall-shot { margin-top: var(--space-4); }
-
-/* The aspect ratio comes from the data, inline, because it is a property
-   of the file and not of the page. Without one the element is 150x300 by
-   spec until the metadata arrives and then snaps to the real shape, which
-   on a column of stacked cards throws everything below it down the page
-   some time after you have started reading it. */
-.wall-reel {
-  display: block; width: 100%; height: auto;
-  background: #000;
-}
-.wall-reel + .wall-say { border-top: 1px solid var(--rule); }
-
-/* One card is not a wall.
-   
-   Columns put a lone card in the first of three and leave two thirds of
-   the page empty beside it, which reads as a layout waiting for content
-   rather than as the one thing it is. On its own it comes out of the
-   column flow and is given a portrait's width instead. The cap matters:
-   without it a 9:16 clip stretched to the full shell is taller than any
-   screen it will be opened on. */
-.wall:has(.wall-card:only-child) { columns: auto; }
-.wall:has(.wall-card:only-child) .wall-card { max-width: 21rem; margin-bottom: 0; }
 
 /* The stars off a click on the portrait.
    
@@ -3095,3 +3024,116 @@ html[data-push='up'] .page-step-up .page-step-ring circle { opacity: 1; }
   padding-top: var(--space-6);
   border-top: 1px solid var(--rule);
 }
+
+/* ============================================================
+   The albums — a shelf, and a photobook off it
+   ============================================================ */
+
+/* The shelf. Spines, not covers: picking a book up and opening it are two
+   actions on a real shelf and they are two here, which is also what lets
+   each album have the whole width of a wide sheet rather than a third of
+   the page. */
+.shelf {
+  list-style: none; margin: var(--space-7) 0 0; padding: 0;
+  display: flex; flex-wrap: wrap; gap: var(--space-4);
+}
+
+.shelf-book {
+  display: flex; flex-direction: column; justify-content: flex-end;
+  gap: var(--space-2);
+  width: 9.5rem; min-height: 13rem; padding: var(--space-4);
+  text-align: left; cursor: pointer;
+  background: var(--paper-2);
+  border: 1px solid var(--rule);
+  /* The block of paper a shut book is, borrowed from .book-leaf so a spine
+     on the shelf and a cover in the sheet are recognisably one object. */
+  box-shadow:
+    3px 3px 0 -1px var(--paper-2), 4px 4px 0 0 color-mix(in srgb, var(--hero-ink) 10%, transparent),
+    6px 6px 0 -1px var(--paper-2), 7px 7px 0 0 color-mix(in srgb, var(--hero-ink) 7%, transparent);
+  transition:
+    transform var(--dur-ui) var(--ease-out),
+    border-color var(--dur-ui) var(--ease-out);
+}
+.shelf-book:hover, .shelf-book:focus-visible {
+  transform: translateY(-3px); border-color: var(--accent);
+}
+.shelf-book:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.shelf-name {
+  color: var(--ink); font-size: var(--step-1);
+  font-weight: var(--display-weight); letter-spacing: -0.01em;
+}
+.shelf-count {
+  color: var(--ink-3);
+  font-family: var(--font-mono); font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- the page ------------------------------------------------------
+   A fixed box with the picture contained inside it. The leaves are a
+   9:16 clip and three photographs between 5:6 and 24:25, and a spread
+   whose two halves are different heights is not a spread — so the box is
+   the page and the picture sits in it, the way a print sits on a mount. */
+/* `display: block` is load-bearing: this is a <span>, and an inline box
+   takes neither a width nor an aspect-ratio. Dropping it collapsed every
+   page to 0x0. */
+.album-page {
+  position: relative; display: block;
+  aspect-ratio: 3 / 4; width: 100%;
+  background: var(--paper-2); overflow: hidden;
+}
+.album-page.is-blank { background: var(--paper-2); }
+/* Absolutely positioned, and that is the fix rather than tidiness.
+   `height: 100%` on a replaced element inside this box does not resolve:
+   the page's own height comes from its aspect-ratio, which counts as
+   indefinite for a percentage, so the browser falls back to the file's
+   intrinsic ratio and a 9:16 clip came out 416x740 in a 416x555 page —
+   185px of it cut off by `overflow: hidden`. Measured twice, once per
+   attempt. Pinned to the edges there is no percentage to resolve, and
+   object-fit letterboxes the picture inside the page the way a print sits
+   on a mount. In a column the page already has the file's own shape, so
+   the fit is exact and nothing is letterboxed. */
+.album-page img, .album-page video {
+  position: absolute; inset: 0;
+  display: block; width: 100%; height: 100%;
+  object-fit: contain;
+}
+.album-page video { background: #000; }
+
+.album-say {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  padding: var(--space-3) var(--space-4);
+  color: var(--ink-2); background: color-mix(in srgb, var(--paper-2) 88%, transparent);
+  font-family: var(--font-label); font-weight: var(--label-weight);
+  font-size: 0.6rem; letter-spacing: 0.16em; text-transform: uppercase;
+}
+
+/* ---- the drawn cover ----------------------------------------------
+   Photographed covers need a photograph, and an empty album has none.
+   This one is type on paper, which every album has. */
+.album-cover {
+  display: flex; flex-direction: column; justify-content: flex-end;
+  gap: var(--space-2);
+  aspect-ratio: 3 / 4; width: 100%;
+  padding: clamp(1rem, 3vw, 2rem);
+  background: var(--paper-2);
+}
+.album-cover-name {
+  color: var(--ink);
+  font-size: clamp(1.4rem, 4.5vw, 2.4rem);
+  font-weight: var(--display-weight);
+  letter-spacing: var(--display-tracking); line-height: 1.05;
+}
+.album-cover-count {
+  color: var(--ink-3);
+  font-family: var(--font-mono); font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- the phone -----------------------------------------------------
+   The leaves in a column, for the reasons in components/Pages: no room
+   for a spread, nothing for a fold to fold against, and a thumb already
+   scrolling. */
+.album-column { display: grid; gap: var(--space-4); }
+
+.album-bare { margin: 0; font-size: var(--step--1); color: var(--ink-2); }

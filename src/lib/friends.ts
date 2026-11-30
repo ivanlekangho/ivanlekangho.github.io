@@ -22,7 +22,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
  */
 
 const KEY = 'ivan.friends'
-const WORD = '14v8hsc'
+const WORD = 'l53lmk'
 
 /** How many times you have to click Ivan in the face. */
 export const KNOCKS = 10
