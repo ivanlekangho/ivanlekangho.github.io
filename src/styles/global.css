@@ -3137,3 +3137,192 @@ html[data-push='up'] .page-step-up .page-step-ring circle { opacity: 1; }
 .album-column { display: grid; gap: var(--space-4); }
 
 .album-bare { margin: 0; font-size: var(--step--1); color: var(--ink-2); }
+
+/* ============================================================
+   The comment wall — under the shelf, outside the albums
+   ============================================================ */
+
+.wall-talk {
+  margin-top: var(--space-8);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--rule);
+  display: grid; gap: var(--space-5);
+}
+
+.wall-talk-head {
+  margin: 0; color: var(--ink);
+  font-family: var(--font-label); font-weight: var(--label-weight);
+  font-size: 0.68rem; letter-spacing: 0.18em; text-transform: uppercase;
+}
+
+/* ---- a face ---------------------------------------------------------
+   Square, because every avatar here is produced by lib/wall's shrink at
+   exactly 1:1 — the crop happens on the way in, so nothing has to be
+   object-fit back into shape on the way out. */
+.face {
+  flex: none; display: grid; place-items: center;
+  width: 2.5rem; height: 2.5rem;
+  background: var(--wash); border: 1px solid var(--rule);
+  object-fit: cover;
+}
+.face-lg { width: 4rem; height: 4rem; }
+.face.is-blank {
+  color: var(--ink-3);
+  font-family: var(--font-label); font-weight: var(--label-weight);
+  font-size: 1rem; letter-spacing: 0;
+}
+.face-lg.is-blank { font-size: 1.6rem; }
+
+.mod-tag {
+  padding: 1px 5px;
+  background: var(--accent); color: #FFF;
+  font-family: var(--font-mono); font-size: 0.56rem;
+  letter-spacing: 0.1em; text-transform: uppercase;
+}
+
+/* ---- the door ------------------------------------------------------ */
+.door {
+  display: grid; gap: var(--space-3);
+  max-width: 24rem; padding: var(--space-4);
+  background: var(--paper-2); border: 1px solid var(--rule);
+}
+
+.door-tabs { display: flex; gap: 0; margin-bottom: var(--space-2); }
+.door-tab {
+  padding: 0.4rem 0.8rem; cursor: pointer;
+  background: none; border: 1px solid var(--rule); border-right-width: 0;
+  color: var(--ink-3);
+  font-family: var(--font-label); font-weight: var(--label-weight);
+  font-size: 0.6rem; letter-spacing: 0.14em; text-transform: uppercase;
+}
+.door-tab:last-child { border-right-width: 1px; }
+.door-tab.is-here { background: var(--ink); color: var(--paper-2); border-color: var(--ink); }
+
+.field { display: grid; gap: 4px; }
+.field > span {
+  color: var(--ink-3);
+  font-family: var(--font-label); font-weight: var(--label-weight);
+  font-size: 0.58rem; letter-spacing: 0.14em; text-transform: uppercase;
+}
+.field input[type="email"],
+.field input[type="password"],
+.field input[type="text"],
+.field input:not([type]) {
+  padding: 0.5rem 0.6rem;
+  background: var(--bg); color: var(--ink);
+  border: 1px solid var(--rule); border-radius: var(--radius-lg);
+  font: inherit; font-size: var(--step--1);
+}
+.field input:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.field-file { display: flex; align-items: center; gap: var(--space-3); }
+.field-file input[type="file"] { font-size: 0.68rem; color: var(--ink-2); min-width: 0; }
+
+.door-go {
+  margin: 0; max-width: none;
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3);
+}
+.door-said { font-size: var(--step--1); color: var(--accent-deep); }
+
+/* ---- me ------------------------------------------------------------ */
+.mine {
+  display: grid; align-items: center; gap: var(--space-3) var(--space-4);
+  grid-template-columns: auto 1fr auto;
+  padding: var(--space-4);
+  background: var(--paper-2); border: 1px solid var(--rule);
+}
+.mine-who { min-width: 0; }
+.mine-name {
+  margin: 0; display: flex; align-items: center; gap: var(--space-2);
+  color: var(--ink); font-size: var(--step-0);
+}
+.mine-bio { margin: 2px 0 0; font-size: var(--step--1); color: var(--ink-2); }
+.mine-acts { margin: 0; max-width: none; display: flex; gap: var(--space-2); }
+.mine-edit {
+  grid-column: 1 / -1;
+  display: grid; gap: var(--space-3);
+  padding-top: var(--space-4); border-top: 1px solid var(--rule);
+}
+
+/* ---- saying something ---------------------------------------------- */
+.sayer { display: grid; gap: var(--space-3); max-width: 34rem; }
+.sayer textarea, .said-edit textarea {
+  width: 100%; padding: 0.6rem 0.7rem;
+  background: var(--paper-2); color: var(--ink);
+  border: 1px solid var(--rule); border-radius: var(--radius-lg);
+  font: inherit; font-size: var(--step--1); line-height: 1.5;
+  resize: vertical;
+}
+.sayer textarea:focus-visible, .said-edit textarea:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: -1px;
+}
+
+/* ---- the thread ----------------------------------------------------- */
+.saids { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
+
+.said { display: flex; gap: var(--space-3); align-items: flex-start; }
+.said-body { min-width: 0; flex: 1 1 auto; }
+
+.said-head {
+  margin: 0 0 2px; max-width: none;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2);
+}
+.said-name { color: var(--ink); font-size: var(--step--1); font-weight: 500; }
+.said-when, .said-edited {
+  color: var(--ink-3);
+  font-family: var(--font-mono); font-size: 0.62rem;
+}
+/* The disclosure, not a decoration — see the note in supabase/schema.sql
+   on why a moderator's rewrite says so. */
+.said-edited { color: var(--accent-deep); }
+
+.said-text {
+  margin: 0; max-width: 34rem;
+  color: var(--ink-2); font-size: var(--step--1); line-height: 1.5;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.said-edit { display: grid; gap: var(--space-2); max-width: 34rem; }
+
+.said-acts { margin: var(--space-2) 0 0; max-width: none; display: flex; gap: var(--space-3); }
+.said-act {
+  padding: 0; cursor: pointer;
+  background: none; border: 0; color: var(--ink-3);
+  font-family: var(--font-label); font-weight: var(--label-weight);
+  font-size: 0.58rem; letter-spacing: 0.12em; text-transform: uppercase;
+  transition: color var(--dur-ui) var(--ease-out);
+}
+.said-act:hover, .said-act:focus-visible { color: var(--accent); }
+.said-act.is-drop:hover, .said-act.is-drop:focus-visible { color: var(--accent-deep); }
+
+/* ---- the desk ------------------------------------------------------- */
+.desk { display: grid; gap: var(--space-3); }
+.desk-head { margin: 0; max-width: none; display: flex; align-items: center; gap: var(--space-3); }
+
+.desk-list {
+  list-style: none; margin: 0; padding: 0;
+  border: 1px solid var(--rule); background: var(--paper-2);
+}
+.desk-row {
+  display: grid; align-items: center; gap: var(--space-3);
+  grid-template-columns: auto 1fr auto;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--rule);
+}
+.desk-row:last-child { border-bottom: 0; }
+.desk-who {
+  min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2);
+}
+.desk-bio { color: var(--ink-3); font-size: 0.68rem; }
+.desk-acts { display: flex; gap: var(--space-3); }
+.desk-edit {
+  grid-column: 1 / -1;
+  display: grid; gap: var(--space-3);
+  padding-top: var(--space-3); border-top: 1px solid var(--rule);
+}
+
+.wall-quiet { margin: 0; font-size: var(--step--1); color: var(--ink-3); }
+.wall-trouble { margin: 0; font-size: var(--step--1); color: var(--accent-deep); }
+
+@media (max-width: 46rem) {
+  .mine, .desk-row { grid-template-columns: auto 1fr; }
+  .mine-acts, .desk-acts { grid-column: 1 / -1; }
+}

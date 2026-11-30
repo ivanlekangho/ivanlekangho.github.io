@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Album from '../components/Album'
 import Sheet from '../components/Sheet'
+import Wall from '../components/Wall'
 import { ALBUMS, type Album as Book } from '../data/friends'
+import { wallReady } from '../data/wall'
 import { lockAgain } from '../lib/friends'
 
 /**
@@ -47,6 +49,15 @@ export default function Friends() {
             </li>
           ))}
         </ul>
+
+        {/* Outside the galleries, under them. The albums are the thing
+            people came for and the wall is what they do once they have
+            looked — and a comment box above a photobook would have read as
+            a caption on it.
+
+            Absent entirely until data/wall is filled in, rather than
+            rendered as a box that throws when you press post. */}
+        {wallReady && <Wall />}
 
         <p className="wall-out">
           <button
