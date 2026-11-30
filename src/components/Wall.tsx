@@ -35,6 +35,54 @@ function plainly(e: unknown) {
   return why
 }
 
+/**
+ * The disclosure, and the history behind it.
+ *
+ * One place, so the floot, the comment and the message all say it the same
+ * way. Pressing it shows what the thing used to say: a row per version,
+ * oldest first, each with who changed it and when.
+ *
+ * Who can see this is the database's business, not a check here — a floot's
+ * history is readable by every member because the floot is; a message's is
+ * readable by its two people and a moderator because the message is. The
+ * list is simply whatever came back.
+ */
+function Edited({ wall, kind, id, by, at }: {
+  wall: Wall
+  kind: 'note' | 'dm'
+  id: number
+  by: string | null
+  at: string | null
+}) {
+  const [open, setOpen] = useState(false)
+  if (!by) return null
+
+  const was = wall.history.filter((h) => h.kind === kind && h.thing === id)
+
+  return (
+    <>
+      <button type="button" className="floot-edited" aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}>
+        edited by {by}{at && <> · {stamp(at)}</>}
+      </button>
+
+      {open && (
+        <ul className="was">
+          {was.length === 0 && <li className="quiet">no earlier version recorded</li>}
+          {was.map((h) => (
+            <li key={h.id}>
+              <span className="was-when">
+                {h.display ?? 'somebody'} · {stamp(h.at)}
+              </span>
+              <span className="was-text">{h.was}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
+}
+
 /** To the minute, because "3 nov" is no use on a day everyone posted. */
 function stamp(iso: string) {
   return new Date(iso).toLocaleString('en-NZ', {
@@ -586,7 +634,8 @@ function Floot({ note, wall }: { note: Note; wall: Wall }) {
         <p className="floot-head">
           <Names who={shown(wall, note, note.author)} />
           <span className="floot-when">{stamp(note.posted)}</span>
-          {note.edited_by && <span className="floot-edited">edited by {note.edited_by}</span>}
+          <Edited wall={wall} kind="note" id={note.id}
+            by={note.edited_by} at={note.edited_at} />
         </p>
 
         {quoted && !note.body && <p className="floot-did">reflooted</p>}
@@ -635,12 +684,18 @@ function Floot({ note, wall }: { note: Note; wall: Wall }) {
             <Bubble /> <b>{note.comments}</b>
           </button>
 
-          {/* Rainbow means "somebody else's". Editing your own floot still
-              needs the moderator power — nobody else can edit theirs — but
-              it is not reaching into another person's words, and marking it
-              as though it were made the badge mean less everywhere else it
-              appears. */}
-          {wall.mod && !editing && (
+          {/* Your own is gated on HAVING the power, not on showing it.
+              `wall.mod` is the switch; `wall.isMod` is the fact. Mod mode
+              hides what you can do to other people's things, and your own
+              floot was never that — which is the same reason its button is
+              not rainbow. Turning the mode off and losing the ability to
+              fix your own typo was the switch reaching past what it is
+              for.
+
+              Still gated on something, because the database is: only a
+              moderator may update a note at all, so for anybody else this
+              button would be a 403 with a friendly face. */}
+          {(mine ? wall.isMod : wall.mod) && !editing && (
             <button type="button" className={mine ? 'act' : 'modbtn'}
               onClick={() => setEditing(true)}>edit</button>
           )}
@@ -760,7 +815,8 @@ function Floot({ note, wall }: { note: Note; wall: Wall }) {
                     <p className="floot-head">
                       <Names who={shown(wall, c, c.author)} />
                       <span className="floot-when">{stamp(c.posted)}</span>
-                      {c.edited_by && <span className="floot-edited">edited by {c.edited_by}</span>}
+                      <Edited wall={wall} kind="note" id={c.id}
+                        by={c.edited_by} at={c.edited_at} />
                     </p>
                     <p className="floot-text">{c.body}</p>
                     {(wall.me?.id === c.author || wall.mod) && (
@@ -1381,12 +1437,15 @@ function Dms({ wall }: { wall: Wall }) {
                   <span className="dm-when">
                     {stamp(d.sent)}
                     {d.forged_by && <> · sent by {who(d.forged_by)?.display ?? 'a mod'}</>}
-                    {d.edited_by && <> · edited by {who(d.edited_by)?.display ?? 'a mod'}</>}
+                    {d.edited_by && <> · </>}
+                    <Edited wall={wall} kind="dm" id={d.id}
+                      by={d.edited_by ? (who(d.edited_by)?.display ?? 'a mod') : null}
+                      at={d.edited_at} />
                   </span>
 
                   {(wall.mod || d.sender === me) && editing !== d.id && (
                     <span className="dm-acts">
-                      {wall.mod && (
+                      {(d.sender === me ? wall.isMod : wall.mod) && (
                         <button type="button"
                           className={d.sender === me ? 'act' : 'modbtn'}
                           onClick={() => { setDraft(d.body); setEditing(d.id) }}>edit</button>

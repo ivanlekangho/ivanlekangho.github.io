@@ -51,6 +51,8 @@ export type Note = {
   is_mod: boolean
   /** The moderator who rewrote it, by name, where one did. */
   edited_by: string | null
+  /** When it was rewritten. */
+  edited_at: string | null
   /** Votes plus whatever a moderator has added. */
   karma: number
   /** The moderator's part of it, shown only on the desk. */
@@ -74,8 +76,20 @@ export type Dm = {
   id: number; sender: string; getter: string; body: string; sent: string
   /** The moderator who rewrote it, where one did. Stamped by the database. */
   edited_by: string | null
+  edited_at: string | null
   /** The moderator who sent it as somebody else. Also stamped. */
   forged_by: string | null
+}
+
+/** A version a floot or a message used to have. */
+export type Version = {
+  id: number
+  kind: 'note' | 'dm'
+  thing: number
+  was: string
+  at: string
+  username: string | null
+  display: string | null
 }
 
 export type Voter = {
@@ -87,6 +101,7 @@ export type Comment = {
   id: number; reply_to: number; body: string; posted: string; author: string
   username: string; display: string; avatar: string; is_mod: boolean
   edited_by: string | null
+  edited_at: string | null
 }
 
 /* ------------------------------------------------------------ session */
@@ -192,6 +207,7 @@ export function useWall() {
     } catch { /* it lasts the visit */ }
   }, [])
   const [comments, setComments] = useState<Comment[]>([])
+  const [history, setHistory] = useState<Version[]>([])
   const [trouble, setTrouble] = useState<string | null>(null)
   const live = useRef(true)
   const token = useRef<Session | null>(session)
@@ -265,7 +281,7 @@ export function useWall() {
     if (!jwt) {
       if (!live.current) return
       setNotes([]); setFolk([]); setBonds([]); setDms([])
-      setMyVote(new Map()); setVoters([]); setComments([])
+      setMyVote(new Map()); setVoters([]); setComments([]); setHistory([])
       setTrouble(null)
       return
     }
@@ -294,12 +310,13 @@ export function useWall() {
 
       /* Bonds and dms are filtered by their own policies to the rows this
          person is part of, so there is nothing to filter for here. */
-      const [mine, b, d, vt, cm] = await Promise.all([
+      const [mine, b, d, vt, cm, hs] = await Promise.all([
         id ? grab(`wall_votes?select=note_id,vote&voter=eq.${id}`) : Promise.resolve([]),
         grab('wall_bonds?select=*'),
         grab('wall_dms?select=*&order=sent'),
         grab('wall_voters?select=*'),
         grab('wall_comments?select=*'),
+        grab('wall_history?select=*'),
       ])
       if (!live.current) return
       setMyVote(new Map((mine as { note_id: number; vote: 1 | -1 }[])
@@ -308,6 +325,7 @@ export function useWall() {
       setDms(d as Dm[])
       setVoters(vt as Voter[])
       setComments(cm as Comment[])
+      setHistory(hs as Version[])
     } catch (e) {
       if (!live.current) return
       const why = e instanceof Error ? e.message : 'could not reach the wall'
@@ -592,7 +610,7 @@ export function useWall() {
   }, [rest, refresh])
 
   return {
-    me, notes, folk, myVote, voters, comments, bonds, dms, trouble, refresh,
+    me, notes, folk, myVote, voters, comments, history, bonds, dms, trouble, refresh,
     signedIn: session !== null,
     join, enter, leave, edit, say, unsay, vote, refloot,
     ask, accept, unbond, sendDm, modDm, dropDm,

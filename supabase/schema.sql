@@ -167,12 +167,17 @@ create policy notes_read on wall_notes
 create policy notes_make on wall_notes
   for insert with check (auth.uid() = author);
 
--- Only a moderator rewrites a note, and only a moderator ever sets
--- edited_by — which is why an author cannot update their own: an edit you
--- can make silently is indistinguishable from the thing the label exists
--- to disclose. Change your mind and you delete it and say it again.
+-- Your own words, or a moderator's reach.
+--
+-- An author could not touch their own at first, on the argument that a
+-- silent edit is indistinguishable from the thing the label exists to
+-- disclose. The label is the answer to that rather than the reason for the
+-- ban: the trigger stamps every change of body with who made it and when,
+-- so Bez editing Bez's floot says so, and somebody who wants to change a
+-- typo no longer has to delete the thing and lose its karma and comments.
 create policy notes_change on wall_notes
-  for update using (wall_mod()) with check (wall_mod());
+  for update using (wall_mod() or auth.uid() = author)
+  with check (wall_mod() or auth.uid() = author);
 
 -- And the label is stamped by the database, not asked of the client. A
 -- moderator editing by hand could otherwise leave edited_by null and the
@@ -477,7 +482,8 @@ create policy dms_undo on wall_dms
 -- to disclose.
 drop policy if exists dms_change on wall_dms;
 create policy dms_change on wall_dms
-  for update using (wall_mod()) with check (wall_mod());
+  for update using (wall_mod() or auth.uid() = sender)
+  with check (wall_mod() or auth.uid() = sender);
 
 -- ============================================================
 -- comments, and who liked what
@@ -697,3 +703,153 @@ drop trigger if exists wall_on_dm_send on wall_dms;
 create trigger wall_on_dm_send
   before insert on wall_dms
   for each row execute function wall_stamp_forged();
+
+-- ============================================================
+-- when an edit happened, not only who made it
+-- ============================================================
+
+alter table wall_notes add column if not exists edited_at timestamptz;
+alter table wall_dms   add column if not exists edited_at timestamptz;
+
+-- Both stamps in one place. `now()` rather than a value from the client,
+-- which could say anything — the point of a disclosure is that the thing
+-- being disclosed about cannot write it.
+create or replace function wall_stamp()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.body is distinct from old.body then
+    new.edited_by := auth.uid();
+    new.edited_at := now();
+  end if;
+  return new;
+end $$;
+
+create or replace function wall_stamp_dm()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.body is distinct from old.body then
+    new.edited_by := auth.uid();
+    new.edited_at := now();
+  end if;
+  return new;
+end $$;
+
+-- The views have to carry it, or the page cannot show what the database
+-- recorded.
+drop view if exists wall_comments;
+create view wall_comments with (security_invoker = on) as
+  select n.id, n.reply_to, n.body, n.posted, n.author,
+         p.username, p.display, p.avatar, p.is_mod,
+         e.username as edited_by, n.edited_at
+  from wall_notes n
+  join wall_people p on p.id = n.author
+  left join wall_people e on e.id = n.edited_by
+  where n.reply_to is not null
+  order by n.posted;
+
+grant select on wall_comments to authenticated;
+
+drop view if exists wall_feed;
+create view wall_feed with (security_invoker = on) as
+  select
+    n.id, n.body, n.posted, n.author, n.refloot_of, n.karma_fudge, n.edited_at,
+    p.username, p.display, p.avatar, p.bio, p.is_mod,
+    e.username as edited_by,
+    (select coalesce(sum(v.vote), 0) from wall_votes v where v.note_id = n.id)
+      + n.karma_fudge                                                    as karma,
+    (select count(*) from wall_notes r where r.refloot_of = n.id)         as refloots,
+    (select count(*) from wall_notes c where c.reply_to = n.id)           as comments,
+    o.body        as quoted_body,
+    op.username   as quoted_username,
+    op.display    as quoted_display,
+    op.avatar     as quoted_avatar
+  from wall_notes n
+  join wall_people p on p.id = n.author
+  left join wall_people e on e.id = n.edited_by
+  left join wall_notes  o on o.id = n.refloot_of
+  left join wall_people op on op.id = o.author
+  where n.reply_to is null
+  order by n.posted desc;
+
+grant select on wall_feed to authenticated;
+
+-- ============================================================
+-- what a thing used to say
+-- ============================================================
+
+-- Every version a floot or a message has had, before this one.
+--
+-- `edited by X at T` says that something changed; this says what it was.
+-- A row per edit, holding the text as it stood BEFORE that edit, so the
+-- current body plus these rows is the whole history in order.
+create table if not exists wall_edits (
+  id     bigint generated always as identity primary key,
+  kind   text   not null check (kind in ('note', 'dm')),
+  thing  bigint not null,
+  was    text   not null,
+  editor uuid   references wall_people (id) on delete set null,
+  at     timestamptz not null default now()
+);
+
+create index if not exists wall_edits_thing on wall_edits (kind, thing, at);
+
+alter table wall_edits enable row level security;
+
+drop policy if exists edits_read on wall_edits;
+
+-- WHOEVER CAN SEE THE THING CAN SEE ITS HISTORY, and that is narrower than
+-- "anyone can see any edit history" on purpose. A floot is readable by
+-- every member, so its old versions are too. A message is readable by two
+-- people and a moderator — and an old version of it is the same private
+-- words it always was. Opening these to the room would have made the
+-- history a way to read other people's conversations, which is the one
+-- thing the dm policies exist to prevent.
+create policy edits_read on wall_edits
+  for select using (
+    auth.uid() is not null
+    and (
+      kind = 'note'
+      or exists (
+        select 1 from wall_dms d
+        where d.id = wall_edits.thing
+          and (auth.uid() in (d.sender, d.getter) or wall_mod())
+      )
+    )
+  );
+
+-- No insert, update or delete policy at all: these rows are written by the
+-- triggers below, which run as the owner. Nobody edits the record of their
+-- own edits.
+
+create or replace function wall_stamp()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.body is distinct from old.body then
+    insert into wall_edits (kind, thing, was, editor)
+    values ('note', old.id, old.body, auth.uid());
+    new.edited_by := auth.uid();
+    new.edited_at := now();
+  end if;
+  return new;
+end $$;
+
+create or replace function wall_stamp_dm()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.body is distinct from old.body then
+    insert into wall_edits (kind, thing, was, editor)
+    values ('dm', old.id, old.body, auth.uid());
+    new.edited_by := auth.uid();
+    new.edited_at := now();
+  end if;
+  return new;
+end $$;
+
+-- With the editor's name, so the page does not have to join it.
+drop view if exists wall_history;
+create view wall_history with (security_invoker = on) as
+  select e.id, e.kind, e.thing, e.was, e.at, p.username, p.display
+  from wall_edits e left join wall_people p on p.id = e.editor
+  order by e.at;
+
+grant select on wall_history to authenticated;
