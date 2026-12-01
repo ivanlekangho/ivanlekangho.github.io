@@ -35,6 +35,15 @@ export type Person = {
   bio: string
   avatar: string
   is_mod: boolean
+  /**
+   * Whether a moderator has let them in.
+   *
+   * False is a whole account that can sign in and do nothing else — see
+   * the bouncer section of supabase/schema.sql. Everyone an ordinary
+   * member can see is true by definition, because the policy hides the
+   * rest; a moderator sees the queue.
+   */
+  approved: boolean
   /** The sum of every vote on everything they have flooted. */
   karma: number
 }
@@ -305,8 +314,31 @@ export function useWall() {
          the view, "did I like it" is one row per viewer and would make the
          view depend on who is asking. */
       const id = await whoId(jwt)
+
+      /* WHAT A SWALLOWED 404 COSTS, since this one cost a day. These six
+         used to be `r.ok ? r.json() : []` — any failure became an empty
+         list, which is indistinguishable from "nothing to show". So when
+         `wall_history` did not exist at all, because that half of the
+         schema had never been run, the page reported no error, showed no
+         banner, and simply had no edit history in it. It looked finished.
+         The only trace was a 404 in the console.
+         
+         The two codes worth naming are the two that mean the same thing:
+         the file in supabase/ is ahead of the database. PGRST205 is a
+         missing table or view, 42703 a missing column. Everything else is
+         still shrugged off, because a member's dms coming back empty
+         really is nothing to show. */
+      const absent: string[] = []
       const grab = (path: string) => fetch(`${WALL_URL}/rest/v1/${path}`, { headers: head })
-        .then((r) => (r.ok ? r.json() : [])).catch(() => [])
+        .then(async (r) => {
+          if (r.ok) return r.json()
+          const said = await r.text().catch(() => '')
+          if (said.includes('PGRST205') || said.includes('42703')) {
+            absent.push(path.split('?')[0])
+          }
+          return []
+        })
+        .catch(() => [])
 
       /* Bonds and dms are filtered by their own policies to the rows this
          person is part of, so there is nothing to filter for here. */
@@ -326,6 +358,12 @@ export function useWall() {
       setVoters(vt as Voter[])
       setComments(cm as Comment[])
       setHistory(hs as Version[])
+      if (absent.length > 0) {
+        setTrouble(
+          `${absent.join(', ')} ${absent.length === 1 ? 'is' : 'are'} not there `
+          + '— run supabase/schema.sql in the Supabase SQL editor',
+        )
+      }
     } catch (e) {
       if (!live.current) return
       const why = e instanceof Error ? e.message : 'could not reach the wall'
@@ -344,18 +382,34 @@ export function useWall() {
   /* Who the token says I am. Read from the same list everyone else is
      read from, so the moderator flag the interface draws from is the one
      the database holds. */
-  const whoAmI = useCallback(async () => {
+  const whoAmI = useCallback(async (blank = true) => {
     const jwt = await bearer()
     if (!jwt) { setMe(null); return }
-    setMe(undefined)
+    /* `blank` is false when somebody is asking again rather than arriving.
+       Dropping `me` to undefined is right on the way in — it is what puts
+       "signing in…" on the screen instead of a wrong answer — and wrong
+       on a recheck: `waiting` goes false for the length of the request,
+       the waiting room unmounts, and it comes back with its own state
+       gone. Which is how `check again` came to look like a dead button:
+       it did ask, it did get an answer, and the component that was going
+       to say so no longer existed. */
+    if (blank) setMe(undefined)
     try {
       const res = await fetch(`${WALL_URL}/auth/v1/user`, {
         headers: { apikey: WALL_KEY, Authorization: `Bearer ${jwt}` },
       })
       if (!res.ok) throw new Error('no user')
       const { id } = (await res.json()) as { id: string }
+      /* `*`, not a list of columns, and that is a fix rather than
+         laziness: naming `approved` here made the whole request a 400
+         against a database where the column did not exist yet, which
+         PostgREST answers for the row it cannot shape — so the page said
+         "there is no profile behind this account" to its own owner. The
+         row is only ever my own, and wall_people holds no secret: the
+         email and the password are in auth.users, which this key cannot
+         reach at all. */
       const row = await fetch(
-        `${WALL_URL}/rest/v1/wall_people?select=id,username,display,bio,avatar,is_mod&id=eq.${id}`,
+        `${WALL_URL}/rest/v1/wall_people?select=*&id=eq.${id}`,
         { headers: { apikey: WALL_KEY, Authorization: `Bearer ${jwt}` } },
       )
       const rows = (await row.json()) as Person[]
@@ -366,6 +420,14 @@ export function useWall() {
   }, [bearer])
 
   useEffect(() => { void refresh(); void whoAmI() }, [refresh, whoAmI, session?.access_token])
+
+  /* Its own function rather than passing `whoAmI` out, because a click
+     handler hands its event to whatever it calls and `whoAmI(event)` is a
+     truthy first argument — the blink would have come back in by the back
+     door. */
+  const quietly = useCallback(async () => {
+    await Promise.all([whoAmI(false), refresh()])
+  }, [whoAmI, refresh])
 
   /* --------------------------------------------------------- the door */
 
@@ -514,7 +576,12 @@ export function useWall() {
     await refresh()
   }, [me, rest, refresh])
 
-  const modDm = useCallback(async (id: number, body: string) => {
+  /* Not `modDm` any more, and the rename is the point rather than tidying:
+     the policy behind it says `wall_mod() or auth.uid() = sender`, so a
+     name beginning with `mod` was telling every reader of this file — and
+     the one who wrote the button — that a rank was required. It is in the
+     moderator block below only because that is where it was born. */
+  const rewriteDm = useCallback(async (id: number, body: string) => {
     await rest(`wall_dms?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ body }) })
     await refresh()
   }, [rest, refresh])
@@ -575,7 +642,9 @@ export function useWall() {
     await refresh()
   }, [rest, refresh])
 
-  const modNote = useCallback(async (id: number, body: string) => {
+  /* Likewise. A floot or a comment, rewritten by its author or by a
+     moderator; the database tells them apart and stamps whichever it was. */
+  const rewrite = useCallback(async (id: number, body: string) => {
     if (!me) return
     await rest(`wall_notes?id=eq.${id}`, {
       method: 'PATCH', body: JSON.stringify({ body, edited_by: me.id }),
@@ -602,6 +671,17 @@ export function useWall() {
      anybody — see supabase/schema.sql. The column grant is what stops an
      ordinary account promoting itself with one PATCH, which it could, and
      did, when this was a direct write. */
+  /* Letting somebody in, or putting them back out.
+     Through a function for the same reason as the flag above: `approved`
+     is not writable over REST by anybody, so a pending account cannot
+     approve the one row it is allowed to touch — its own. */
+  const modLetIn = useCallback(async (id: string, on: boolean) => {
+    await rest('rpc/wall_let_in', {
+      method: 'POST', body: JSON.stringify({ target: id, on_off: on }),
+    })
+    await Promise.all([refresh(), whoAmI()])
+  }, [rest, refresh, whoAmI])
+
   const modAnoint = useCallback(async (id: string, on: boolean) => {
     await rest('rpc/wall_anoint', {
       method: 'POST', body: JSON.stringify({ target: id, on_off: on }),
@@ -610,17 +690,48 @@ export function useWall() {
   }, [rest, refresh])
 
   return {
-    me, notes, folk, myVote, voters, comments, history, bonds, dms, trouble, refresh,
+    me, notes, myVote, voters, comments, history, bonds, dms, trouble, refresh,
+    /**
+     * The room, which is the people who are IN it.
+     *
+     * Filtered here rather than at the six places that draw a list, and
+     * that is the point: the graph, the two dm columns, the friends desk
+     * and the lookups behind them all read this, so somebody waiting at
+     * the door cannot turn up as a node, a recipient or a name on a
+     * message. A moderator sees the waiting rows through `queue` instead,
+     * on the one screen that can do anything about them.
+     */
+    folk: folk.filter((p) => p.approved !== false),
+    /** Who is waiting. Empty for everybody except a moderator, by policy. */
+    queue: folk.filter((p) => p.approved === false),
     signedIn: session !== null,
     join, enter, leave, edit, say, unsay, vote, refloot,
-    ask, accept, unbond, sendDm, modDm, dropDm,
+    ask, accept, unbond, sendDm, rewriteDm, dropDm,
     /** What the interface draws from: the power, and the choice to use it. */
     mod: me?.is_mod === true && modOn,
     /** The power itself, for the switch that turns the view off. */
     isMod: me?.is_mod === true,
     modOn, flipMod,
-    modNote, modProfile, modDropPerson, modAnoint, modKarma,
+    /** Ask again whether I have been let in, without blinking. */
+    recheck: quietly,
+    rewrite, modProfile, modDropPerson, modAnoint, modKarma, modLetIn,
     modBond, modUnbond, modMakeBond,
+    /**
+     * Signed in, with a profile, and let in. Everything is behind this.
+     *
+     * `!== false` rather than `=== true`, and the difference is the hour
+     * between pushing this code and running the schema: until the column
+     * exists every row comes back without it, and asking for `true` would
+     * have put the entire wall — its owner included — behind a door with
+     * nobody on the other side to open it. Absent means "no such gate",
+     * which is what a database without the column is saying.
+     *
+     * It costs nothing in the end. The gate is the policies, not this
+     * line: a pending token gets an empty room whatever the page believes.
+     */
+    inside: me != null && me.approved !== false,
+    /** Signed in, with a profile, and still waiting on Ivan. */
+    waiting: me != null && me.approved === false,
   }
 }
 

@@ -853,3 +853,170 @@ create view wall_history with (security_invoker = on) as
   order by e.at;
 
 grant select on wall_history to authenticated;
+
+-- ============================================================
+-- the door has a bouncer: an account is nothing until it is let in
+-- ============================================================
+
+-- Anybody who finds the portrait and the word can make an account. Until
+-- now that account could floot immediately, which made the word the only
+-- gate — and a word that has been said once in a room is not a gate.
+--
+-- So a new account is a REQUEST to be here. It can sign in, it can see
+-- that it is waiting, and it can do nothing else: no feed, no people, no
+-- votes, no messages. A moderator lets it in.
+--
+-- The whole of that is in this file rather than in the page. A pending
+-- account holds a perfectly good token, so a page that only hid the
+-- timeline would be hiding it from somebody holding the key to it.
+
+-- Everybody who was already here is already in, and the backfill must
+-- happen EXACTLY ONCE. `add column if not exists` followed by a plain
+-- `update ... set approved = true` would read as re-runnable and would in
+-- fact approve the entire waiting queue on the next run of this file —
+-- the second run cannot tell "was here before the column" from "has been
+-- waiting since yesterday". Doing both inside the does-it-exist check is
+-- what keeps the queue intact.
+do $$
+begin
+  if not exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'wall_people'
+      and column_name = 'approved'
+  ) then
+    alter table wall_people add column approved boolean not null default false;
+    update wall_people set approved = true;
+  end if;
+end $$;
+
+-- A moderator is always in. Safe to re-run, and it is the thing that stops
+-- the first run of a fresh database locking its own owner out: the hand
+-- promotion at the top of this file would otherwise leave Ivan pending.
+update wall_people set approved = true where is_mod;
+
+-- Am I allowed to be here? The same shape as wall_mod(), for the same
+-- reason: a policy on wall_people that read wall_people would recurse
+-- through its own policy, and a definer function sees the table plainly.
+create or replace function wall_in()
+returns boolean language sql security definer stable set search_path = public as $$
+  select coalesce((select approved from wall_people where id = auth.uid()), false);
+$$;
+
+grant execute on function wall_in to authenticated;
+
+-- Letting somebody in, like promoting them, goes through a function and
+-- not a PATCH. `approved` is absent from the column grants below, so the
+-- REST interface cannot write it at all — which is the half of this that
+-- actually holds. A policy would have let a pending account approve its
+-- own row, since it is its own row.
+--
+-- Never on yourself: a moderator who un-approved themselves would be
+-- locked out of the only screen that can undo it.
+create or replace function wall_let_in(target uuid, on_off boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not wall_mod() then raise exception 'not a moderator'; end if;
+  if target = auth.uid() then raise exception 'not on yourself'; end if;
+  update wall_people set approved = on_off where id = target;
+end $$;
+
+grant execute on function wall_let_in to authenticated;
+
+-- Restated rather than relied upon. The grant list is the only thing
+-- keeping `approved` and `is_mod` out of a hand-made PATCH, and it is
+-- cheap to say again at the bottom of the file next to the column that
+-- needs it.
+revoke update on wall_people from anon, authenticated;
+grant update (bio, avatar, display) on wall_people to authenticated;
+
+-- ---------------------------------------------------------- what you see
+
+-- Your own row always, so the page can tell you that you are waiting. Then
+-- the room, to people who are in it — and the people who are waiting only
+-- to a moderator, who is the one who has to see them to let them in.
+drop policy if exists people_read on wall_people;
+create policy people_read on wall_people
+  for select using (
+    auth.uid() = id
+    or (wall_in() and (approved or wall_mod()))
+  );
+
+-- Nothing else is readable at all until you are in. Each of these was
+-- `auth.uid() is not null`, which is the check this section exists to stop
+-- being enough.
+drop policy if exists notes_read on wall_notes;
+create policy notes_read on wall_notes for select using (wall_in());
+
+drop policy if exists votes_read on wall_votes;
+create policy votes_read on wall_votes for select using (wall_in());
+
+-- An accepted friendship is public to the room, and `yes` alone said so
+-- without asking who was looking. The ids are useless to somebody who
+-- cannot read wall_people — but "useless to them" is not the test, and
+-- the room is the thing being joined.
+drop policy if exists bonds_read on wall_bonds;
+create policy bonds_read on wall_bonds
+  for select using ((yes and wall_in()) or auth.uid() in (asker, asked) or wall_mod());
+
+drop policy if exists edits_read on wall_edits;
+create policy edits_read on wall_edits
+  for select using (
+    wall_in()
+    and (
+      kind = 'note'
+      or exists (
+        select 1 from wall_dms d
+        where d.id = wall_edits.thing
+          and (auth.uid() in (d.sender, d.getter) or wall_mod())
+      )
+    )
+  );
+
+-- ---------------------------------------------------------- what you do
+
+-- And nothing is writable either. A pending account that crafted a POST
+-- straight at the table would otherwise land a floot on a timeline it
+-- cannot read, which is the one way this could have been worse than no
+-- gate at all.
+drop policy if exists notes_make on wall_notes;
+create policy notes_make on wall_notes
+  for insert with check (auth.uid() = author and wall_in());
+
+drop policy if exists votes_cast on wall_votes;
+create policy votes_cast on wall_votes
+  for insert with check (auth.uid() = voter and wall_in());
+
+drop policy if exists bonds_ask on wall_bonds;
+create policy bonds_ask on wall_bonds
+  for insert with check (
+    ((auth.uid() = asker and not yes) or wall_mod()) and wall_in()
+  );
+
+drop policy if exists dms_send on wall_dms;
+create policy dms_send on wall_dms
+  for insert with check ((auth.uid() = sender or wall_mod()) and wall_in());
+
+-- `wall_in()` in the moderator branches too, and it costs nothing: the
+-- update above keeps every moderator approved, so the clause is always
+-- true for them. It is there so that un-approving somebody is one switch
+-- rather than one switch and a list of exceptions.
+
+-- ------------------------------------------------------------- the list
+
+-- The queue is the folk list with a flag on it rather than a second view.
+-- A moderator sees the waiting rows because the policy lets them; everyone
+-- else gets the same query and the same `approved = true` on every row.
+drop view if exists wall_folk;
+create view wall_folk with (security_invoker = on) as
+  select
+    p.id, p.username, p.display, p.bio, p.avatar, p.is_mod, p.approved, p.joined,
+    coalesce((select sum(n.karma_fudge) from wall_notes n where n.author = p.id), 0)
+    + coalesce((
+        select sum(v.vote) from wall_votes v
+        join wall_notes n on n.id = v.note_id
+        where n.author = p.id
+      ), 0) as karma
+  from wall_people p;
+
+grant select on wall_folk to authenticated;

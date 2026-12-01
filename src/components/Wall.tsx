@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react'
 import Sheet from './Sheet'
-import { shrink, useWall, type Bond, type Note, type Person } from '../lib/wall'
+import { shrink, useWall, type Bond, type Comment, type Note, type Person } from '../lib/wall'
 
 /**
  * flutterer — the wall behind the portrait.
@@ -379,6 +379,64 @@ function Door({ wall }: { wall: Wall }) {
   )
 }
 
+/**
+ * The waiting room.
+ *
+ * A new account is a request, not a membership — so this is the whole of
+ * flutterer until a moderator lets you in. No tabs above it and no feed
+ * below it, because there is nothing behind them: the policies in
+ * supabase/schema.sql answer a pending token with an empty room rather
+ * than with a timeline the page then has to hide.
+ *
+ * That ordering is the point. A page that showed the floots and disabled
+ * the composer would be asking a stranger politely; this has nothing to
+ * ask them for.
+ *
+ * `check again` rather than a poll. Being let in happens at human speed,
+ * on the other side of a conversation that is probably happening
+ * elsewhere, and a timer that fires every few seconds for an hour is a
+ * worse answer to that than a button somebody presses when they have
+ * reason to.
+ */
+function Waiting({ me, wall }: { me: Person; wall: Wall }) {
+  const [looking, setLooking] = useState(false)
+  const [said, setSaid] = useState<string | null>(null)
+
+  const look = async () => {
+    setLooking(true); setSaid(null)
+    try {
+      await wall.recheck()
+      /* If it worked, this component is already gone. Still here means it
+         did not, and saying nothing would read as a dead button. */
+      setSaid('still waiting')
+    } catch (e) { setSaid(plainly(e)) } finally { setLooking(false) }
+  }
+
+  return (
+    <div className="card waiting">
+      <Face who={me} size="lg" />
+      <h3 className="waiting-head">account pending approval from ivan</h3>
+      <div className="waiting-who">
+        <Names who={me} />
+        {me.bio && <p className="mine-bio">{me.bio}</p>}
+      </div>
+      <p className="waiting-say">
+        your account is made and it is yours. flutterer opens once ivan has
+        let you in — until then there is nothing here to see, and that is
+        the database saying so rather than this page being coy.
+      </p>
+      <p className="row">
+        <button type="button" className="btn btn-go" disabled={looking}
+          onClick={() => { void look() }}>
+          {looking ? 'looking' : 'check again'}
+        </button>
+        <button type="button" className="btn" onClick={wall.leave}>sign out</button>
+        {said && <span className="quiet">{said}</span>}
+      </p>
+    </div>
+  )
+}
+
 /* ---------------------------------------------------------------- me */
 
 /**
@@ -563,6 +621,71 @@ function Karma({ note, wall, open, onOpen }: {
   )
 }
 
+/**
+ * One comment, with the same two powers its parent floot has.
+ *
+ * Its own component because the editor needs somewhere to keep a draft,
+ * and a thread of ten comments sharing one `editing` in the parent would
+ * open ten editors. Keyed by id in the list above, so a refresh that
+ * reorders nothing does not move anybody's half-typed sentence.
+ *
+ * A comment is a row in wall_notes like any other, so `notes_change`
+ * already allowed its author to rewrite it; it was the only one of the
+ * three with no button at all for doing so.
+ */
+function Said({ said, wall }: { said: Comment; wall: Wall }) {
+  const mine = wall.me?.id === said.author
+  const [editing, setEditing] = useState(false)
+  const [body, setBody] = useState(said.body)
+  const [oops, setOops] = useState<string | null>(null)
+
+  const run = async (job: Promise<void>) => {
+    setOops(null)
+    try { await job } catch (e) { setOops(plainly(e)) }
+  }
+
+  return (
+    <li className="said">
+      <Face who={said} />
+      <div className="said-body">
+        <p className="floot-head">
+          <Names who={shown(wall, said, said.author)} />
+          <span className="floot-when">{stamp(said.posted)}</span>
+          <Edited wall={wall} kind="note" id={said.id}
+            by={said.edited_by} at={said.edited_at} />
+        </p>
+
+        {editing ? (
+          <form className="floot-edit" onSubmit={async (e) => {
+            e.preventDefault()
+            await run(wall.rewrite(said.id, body).then(() => setEditing(false)))
+          }}>
+            <textarea value={body} onChange={(e) => setBody(e.target.value)}
+              rows={2} maxLength={1000} aria-label="rewrite this comment" />
+            <p className="row">
+              <button type="submit" className="btn btn-go">save</button>
+              <button type="button" className="btn"
+                onClick={() => { setBody(said.body); setEditing(false) }}>cancel</button>
+            </p>
+          </form>
+        ) : (
+          <p className="floot-text">{said.body}</p>
+        )}
+
+        {(mine || wall.mod) && !editing && (
+          <p className="floot-acts">
+            <button type="button" className={mine ? 'act' : 'modbtn'}
+              onClick={() => setEditing(true)}>edit</button>
+            <button type="button" className="act act-drop"
+              onClick={() => { void run(wall.unsay(said.id)) }}>delete</button>
+          </p>
+        )}
+        {oops && <p className="oops">{oops}</p>}
+      </div>
+    </li>
+  )
+}
+
 function Floot({ note, wall }: { note: Note; wall: Wall }) {
   const [editing, setEditing] = useState(false)
   const [quoting, setQuoting] = useState(false)
@@ -643,7 +766,7 @@ function Floot({ note, wall }: { note: Note; wall: Wall }) {
         {editing ? (
           <form className="floot-edit" onSubmit={async (e) => {
             e.preventDefault()
-            await run(wall.modNote(note.id, body).then(() => setEditing(false)))
+            await run(wall.rewrite(note.id, body).then(() => setEditing(false)))
           }}>
             <textarea value={body} onChange={(e) => setBody(e.target.value)}
               rows={3} maxLength={1000} aria-label="rewrite this floot" />
@@ -684,18 +807,21 @@ function Floot({ note, wall }: { note: Note; wall: Wall }) {
             <Bubble /> <b>{note.comments}</b>
           </button>
 
-          {/* Your own is gated on HAVING the power, not on showing it.
-              `wall.mod` is the switch; `wall.isMod` is the fact. Mod mode
-              hides what you can do to other people's things, and your own
-              floot was never that — which is the same reason its button is
-              not rainbow. Turning the mode off and losing the ability to
-              fix your own typo was the switch reaching past what it is
-              for.
+          {/* Your own, full stop — and the second half of that sentence
+              was missing for a commit. `notes_change` was widened to
+              `wall_mod() or auth.uid() = author`, the trigger was taught
+              to stamp an author's own edit, the commit said "authors can
+              edit their own", and this line still asked whether you were
+              a moderator. A member could rewrite their own floot with one
+              PATCH and had no button for it; measured from a test
+              account, which edited its own 200 and was handed an empty
+              list when it reached for somebody else's.
 
-              Still gated on something, because the database is: only a
-              moderator may update a note at all, so for anybody else this
-              button would be a 403 with a friendly face. */}
-          {(mine ? wall.isMod : wall.mod) && !editing && (
+              Mod mode does not touch it, because it never was a moderator
+              power: the switch hides what you can do to other people's
+              things, and this is yours. Same reason the button stays
+              plain while the one over a stranger's floot is rainbow. */}
+          {(mine || wall.mod) && !editing && (
             <button type="button" className={mine ? 'act' : 'modbtn'}
               onClick={() => setEditing(true)}>edit</button>
           )}
@@ -808,26 +934,7 @@ function Floot({ note, wall }: { note: Note; wall: Wall }) {
           <div className="inside">
             {kids.length === 0 && <p className="quiet">nothing yet</p>}
             <ul className="inside-list">
-              {kids.map((c) => (
-                <li key={c.id} className="said">
-                  <Face who={c} />
-                  <div className="said-body">
-                    <p className="floot-head">
-                      <Names who={shown(wall, c, c.author)} />
-                      <span className="floot-when">{stamp(c.posted)}</span>
-                      <Edited wall={wall} kind="note" id={c.id}
-                        by={c.edited_by} at={c.edited_at} />
-                    </p>
-                    <p className="floot-text">{c.body}</p>
-                    {(wall.me?.id === c.author || wall.mod) && (
-                      <p className="floot-acts">
-                        <button type="button" className="act act-drop"
-                          onClick={() => { void run(wall.unsay(c.id)) }}>delete</button>
-                      </p>
-                    )}
-                  </div>
-                </li>
-              ))}
+              {kids.map((c) => <Said key={c.id} said={c} wall={wall} />)}
             </ul>
 
             {wall.me && (
@@ -1223,6 +1330,43 @@ function Network({ wall }: { wall: Wall }) {
         onDone={() => { setPicked(null); setPerson(null) }}
       />
 
+      {/* The queue, above the room, and only to a moderator with the
+          switch on. It is a list of people who are not in the graph
+          below, not in the dm columns and not in anybody's feed — the
+          only screen where they exist at all. */}
+      {wall.mod && wall.queue.length > 0 && (
+        <ul className="desk queue">
+          <li className="desk-row queue-head">
+            <span className="quiet">waiting to be let in</span>
+          </li>
+          {wall.queue.map((p) => (
+            <li key={p.id} className="desk-row">
+              <Face who={p} />
+              <span className="desk-who">
+                <Names who={p} />
+                {p.bio && <span className="desk-bio">{p.bio}</span>}
+              </span>
+              <span className="desk-acts">
+                <span className="mod-acts">
+                  <button type="button" className="modbtn"
+                    onClick={() => { void run(wall.modLetIn(p.id, true)) }}>let in</button>
+                  {/* Turning somebody away deletes the profile, same as on
+                      a member's row and with the same warning — there is
+                      nothing of theirs to lose yet, but the account in
+                      auth.users survives either way, so the honest word
+                      for it is the one already used below. */}
+                  <button type="button" className="modbtn"
+                    onClick={() => {
+                      const sure = window.confirm(`turn ${p.display} away from flutterer?`)
+                      if (sure) void run(wall.modDropPerson(p.id))
+                    }}>turn away</button>
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
       <ul className="desk">
         {said && <li className="desk-row"><span className="oops">{said}</span></li>}
         {others.length === 0 && (
@@ -1250,6 +1394,14 @@ function Network({ wall }: { wall: Wall }) {
                     <button type="button" className="modbtn is-rank"
                       onClick={() => { void run(wall.modAnoint(p.id, !p.is_mod)) }}>
                       {p.is_mod ? 'demote' : 'promote'}
+                    </button>
+                    {/* Back to the waiting room, which is the undo for
+                        having let somebody in and is not `delete user`:
+                        their floots, friends and messages all survive it
+                        and come back with them. */}
+                    <button type="button" className="modbtn is-out"
+                      onClick={() => { void run(wall.modLetIn(p.id, false)) }}>
+                      put out
                     </button>
                     {/* Forcing only, same as on the graph. When you are
                         already friends with somebody the row beside this
@@ -1420,7 +1572,7 @@ function Dms({ wall }: { wall: Wall }) {
                   {editing === d.id ? (
                     <form onSubmit={async (e) => {
                       e.preventDefault()
-                      await run(wall.modDm(d.id, draft).then(() => setEditing(null)))
+                      await run(wall.rewriteDm(d.id, draft).then(() => setEditing(null)))
                     }}>
                       <textarea value={draft} onChange={(e) => setDraft(e.target.value)}
                         rows={2} maxLength={2000} aria-label="rewrite this message" />
@@ -1445,7 +1597,11 @@ function Dms({ wall }: { wall: Wall }) {
 
                   {(wall.mod || d.sender === me) && editing !== d.id && (
                     <span className="dm-acts">
-                      {(d.sender === me ? wall.isMod : wall.mod) && (
+                      {/* The same gate as a floot's, and it was the same
+                          bug: `dms_change` says `wall_mod() or auth.uid()
+                          = sender`, so your own words were always yours
+                          to fix and the button asked for a rank. */}
+                      {(d.sender === me || wall.mod) && (
                         <button type="button"
                           className={d.sender === me ? 'act' : 'modbtn'}
                           onClick={() => { setDraft(d.body); setEditing(d.id) }}>edit</button>
@@ -1524,7 +1680,10 @@ export default function Wall() {
     <section className="flutter">
       <div className="flutter-top">
         <h2 className="flutter-name">flutterer</h2>
-        {wall.me && (
+        {/* `inside`, not `me`. An account that is waiting has a profile
+            and a working token; what it does not have is a room, so it
+            does not get the tabs that lead to one. */}
+        {wall.inside && (
           <>
             <button {...tab('feed')}>feed</button>
             <button {...tab('friends')}>friends</button>
@@ -1543,11 +1702,37 @@ export default function Wall() {
 
       {!wall.signedIn && <Door wall={wall} />}
 
-      {panel === 'me' && <Mine wall={wall} />}
-      {panel === 'friends' && <Network wall={wall} />}
-      {panel === 'dms' && <Dms wall={wall} />}
+      {/* Signed in, and one of four things is true. Waiting is the new
+          one; the other three were already here and are spelled out
+          because a blank page is the worst of the four to meet. */}
+      {wall.signedIn && wall.me === undefined && <p className="quiet">signing in…</p>}
+      {wall.signedIn && wall.me === null && (
+        <p className="quiet">
+          there is no profile behind this account any more.{' '}
+          <button type="button" className="tiny" onClick={wall.leave}>sign out</button>
+        </p>
+      )}
+      {wall.waiting && wall.me && <Waiting me={wall.me} wall={wall} />}
 
-      {wall.me && panel === 'feed' && (
+      {/* Somebody is at the door, said on whichever screen you are on —
+          the queue itself is one press away and lives with the people. */}
+      {wall.mod && wall.queue.length > 0 && panel !== 'friends' && (
+        <p className="queue-note">
+          <span>
+            {wall.queue.length === 1
+              ? 'someone is waiting to be let in'
+              : `${wall.queue.length} people are waiting to be let in`}
+          </span>
+          <button type="button" className="modbtn"
+            onClick={() => setPanel('friends')}>see them</button>
+        </p>
+      )}
+
+      {wall.inside && panel === 'me' && <Mine wall={wall} />}
+      {wall.inside && panel === 'friends' && <Network wall={wall} />}
+      {wall.inside && panel === 'dms' && <Dms wall={wall} />}
+
+      {wall.inside && panel === 'feed' && (
         <form className="sayer card" onSubmit={floot}>
           <textarea
             value={body}
@@ -1570,8 +1755,11 @@ export default function Wall() {
       {wall.trouble && <p className="oops">the wall is not answering: {wall.trouble}</p>}
 
       {panel === 'feed' && (
-        !wall.me ? (
-          <p className="quiet">sign in to see the floots</p>
+        !wall.inside ? (
+          /* Nothing, when there is a card above already explaining why.
+             "sign in to see the floots" under the waiting room would be
+             advice for a thing you have already done. */
+          wall.signedIn ? null : <p className="quiet">sign in to see the floots</p>
         ) : wall.notes === null ? (
           <p className="quiet">loading…</p>
         ) : wall.notes.length === 0 ? (
