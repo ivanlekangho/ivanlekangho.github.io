@@ -457,6 +457,59 @@ export function useWall() {
 
   useEffect(() => { void refresh(); void whoAmI() }, [refresh, whoAmI, session?.access_token])
 
+  /**
+   * Get the picture out of the token, once, for accounts made before the
+   * fix in `join`.
+   *
+   * Their metadata still carries the avatar, so Supabase keeps minting
+   * tokens with it; clearing the metadata and taking a fresh token is the
+   * only way to shrink what every request carries. Nothing reads this
+   * metadata after signup — the trigger ran long ago and the row holds
+   * the real bio and picture — so emptying it costs nothing.
+   *
+   * It cannot save the account that prompted all this: the repair itself
+   * needs a request, and that request carries the header that is too big
+   * to send. Past a certain size an account can only be fixed from the
+   * Supabase dashboard. This is for everybody between "works" and "gone".
+   */
+  const deflated = useRef(false)
+  useEffect(() => {
+    const s = token.current
+    if (deflated.current || !s) return
+
+    let fat = ''
+    try {
+      const claims = JSON.parse(atob(
+        s.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'),
+      )) as { user_metadata?: { avatar?: string } }
+      fat = claims.user_metadata?.avatar ?? ''
+    } catch { return }
+    if (!fat) return
+
+    deflated.current = true
+    void (async () => {
+      try {
+        await fetch(`${WALL_URL}/auth/v1/user`, {
+          method: 'PUT',
+          headers: {
+            apikey: WALL_KEY,
+            Authorization: `Bearer ${s.access_token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ data: { avatar: null, bio: null } }),
+        })
+        /* The change only reaches NEWLY minted tokens, so the one in hand
+           is still the big one until it is exchanged. */
+        const fresh = asSession(await auth('token?grant_type=refresh_token', {
+          refresh_token: s.refresh_token,
+        }) as never)
+        keep(fresh)
+        token.current = fresh
+        if (live.current) setSession(fresh)
+      } catch { /* it stays as it was, and still works */ }
+    })()
+  }, [session?.access_token])
+
   /* Its own function rather than passing `whoAmI` out, because a click
      handler hands its event to whatever it calls and `whoAmI(event)` is a
      truthy first argument — the blink would have come back in by the back
@@ -471,12 +524,29 @@ export function useWall() {
     email: string, password: string, username: string,
     display: string, bio: string, avatar: string,
   ) => {
+    /**
+     * NAMES ONLY. The picture and the bio used to be here too, and that
+     * one line cost an account.
+     *
+     * Whatever goes in `data` is stored as the user's metadata, and
+     * Supabase puts the whole of that metadata inside every access token
+     * it ever mints for the account — `user_metadata` is a claim in the
+     * JWT. So a 99KB picture became a 133KB `Authorization` header on
+     * every single request, which no proxy will carry: each one died
+     * before it left the browser as `TypeError: Failed to fetch`, for the
+     * life of the account, on every device. Measured on a real signup.
+     *
+     * The names stay because the trigger genuinely needs them inside the
+     * signup transaction: a username collision has to abort the signup
+     * itself, or it leaves an account with no profile behind it. They are
+     * two short strings. Nothing else belongs in a token.
+     */
     const json = await auth('signup', {
       email,
       password,
       /* Sent as typed. The database keeps the capitals; the unique index
          and the sign-in lookup are the things that ignore them. */
-      data: { username: username.trim(), display: display || username, bio, avatar },
+      data: { username: username.trim(), display: display || username },
     }) as { access_token?: string; refresh_token?: string; expires_in?: number }
 
     /* With "Confirm email" on in the Supabase dashboard, signup returns a
@@ -487,6 +557,29 @@ export function useWall() {
 
     const s = asSession(json as never)
     keep(s)
+
+    /* The rest of the profile goes to the ROW, in a second request, with
+       the token we were just handed. A pending account may write its own
+       row — see people_change — so this works before anybody is let in.
+       
+       Deliberately not fatal: if it fails, somebody has an account with
+       no picture and a profile screen to fix it on, which is a far better
+       failure than no account at all. */
+    if (bio || avatar) {
+      try {
+        await fetch(`${WALL_URL}/rest/v1/wall_people?id=eq.${await whoId(json.access_token)}`, {
+          method: 'PATCH',
+          headers: {
+            apikey: WALL_KEY,
+            Authorization: `Bearer ${json.access_token}`,
+            'Content-Type': 'application/json',
+            Prefer: 'return=minimal',
+          },
+          body: JSON.stringify({ bio, avatar }),
+        })
+      } catch { /* they can set it on their profile */ }
+    }
+
     setSession(s)
   }, [])
 
@@ -776,25 +869,82 @@ export function useWall() {
  *
  * Avatars are data URLs in the profile row rather than files in object
  * storage, which is the right trade at this size: one fewer moving part,
- * no bucket to configure and no second set of policies to get wrong. A
- * 192px square is a few kilobytes. It would be the wrong trade at photo
- * size, hence the ceiling.
+ * no bucket to configure and no second set of policies to get wrong. It
+ * would be the wrong trade at photo size, hence the ceiling.
+ *
+ * THE CEILING IS NOW ENFORCED, and it was not. The old version asked for
+ * webp at quality 0.78 and trusted the answer. A browser that cannot
+ * ENCODE webp — it will happily display it, which is why this looked
+ * safe — does not fail that call: `toDataURL` quietly falls back to PNG,
+ * and the quality argument is ignored for PNG because PNG is lossless. A
+ * 192px square that should have been 5KB came back at 99KB, and the
+ * ceiling this comment claimed existed was a number in a comment.
+ *
+ * What that cost is in `join` below. Measured on a real account: 99,062
+ * characters.
  */
 export async function shrink(file: File, side = 192): Promise<string> {
   const bitmap = await createImageBitmap(file)
+  try {
+    /* Down a step at a time if the quality ladder cannot get under the
+       budget. Two steps is enough from 192px; the guard is a guard, not a
+       loop anybody is expected to reach the end of. */
+    for (const edge of [side, Math.round(side / 1.5), Math.round(side / 2)]) {
+      const url = squeeze(paint(bitmap, edge))
+      if (url) return url
+    }
+    throw new Error('that picture will not shrink small enough — try a smaller one')
+  } finally {
+    bitmap.close()
+  }
+}
+
+/** The square itself. Cover, not contain: a face should fill the hole. */
+function paint(bitmap: ImageBitmap, side: number) {
   const canvas = document.createElement('canvas')
   canvas.width = side
   canvas.height = side
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('no canvas')
 
-  /* Cover, not contain: an avatar is a square hole and a face should fill
-     it rather than sit in it with bars. */
   const scale = Math.max(side / bitmap.width, side / bitmap.height)
   const w = bitmap.width * scale
   const h = bitmap.height * scale
   ctx.drawImage(bitmap, (side - w) / 2, (side - h) / 2, w, h)
-  bitmap.close()
+  return canvas
+}
 
-  return canvas.toDataURL('image/webp', 0.78)
+/**
+ * The smallest acceptable encoding of a square, or null if there is none.
+ *
+ * The budget is in CHARACTERS of data URL rather than bytes of image,
+ * because characters are the thing that travels: this string goes in a
+ * row, and until the fix in `join` it also went in every request header
+ * for the life of the account.
+ *
+ * JPEG, never PNG, when webp cannot be encoded. PNG is lossless, so the
+ * quality argument does nothing and the ladder below would try the same
+ * oversized string four times.
+ */
+function squeeze(canvas: HTMLCanvasElement): string | null {
+  const BUDGET = 24_000
+
+  /* Ask the browser rather than assume. A 1px canvas is enough to find
+     out whether an encoder exists: if it does not, the answer comes back
+     as some other type, which is exactly the silent fallback that caused
+     this. */
+  const probe = document.createElement('canvas')
+  const kind = probe.toDataURL('image/webp').startsWith('data:image/webp')
+    ? 'image/webp'
+    : 'image/jpeg'
+
+  for (const quality of [0.78, 0.6, 0.45, 0.32]) {
+    const url = canvas.toDataURL(kind, quality)
+    /* Checked, because `kind` can still be refused — a browser with no
+       webp AND no jpeg encoder would land back on PNG. Then nothing here
+       is small enough and the caller tries a smaller square. */
+    if (!url.startsWith(`data:${kind}`)) return null
+    if (url.length <= BUDGET) return url
+  }
+  return null
 }
