@@ -1106,3 +1106,32 @@ update wall_people set avatar = '' where char_length(avatar) > 40000;
 alter table wall_people drop constraint if exists wall_people_avatar_small;
 alter table wall_people add constraint wall_people_avatar_small
   check (char_length(avatar) <= 40000);
+
+-- ============================================================
+-- a comment can be voted on, like anything else said here
+-- ============================================================
+
+-- NOTHING CHANGES IN THE RULES, and that is worth saying rather than
+-- leaving somebody to wonder what was opened up. A comment is a row in
+-- wall_notes with `reply_to` set, and wall_votes points at wall_notes —
+-- so votes_cast has always allowed a vote on one. A refloot is the same
+-- story with `refloot_of`, and because a refloot has no `reply_to` it
+-- appears in wall_feed and has had arrows all along.
+--
+-- What was missing was the number: wall_comments never selected it, so
+-- the page had nothing to draw. This adds the sum and the moderator's
+-- adjustment to the view, exactly as wall_feed carries them.
+drop view if exists wall_comments;
+create view wall_comments with (security_invoker = on) as
+  select n.id, n.reply_to, n.body, n.posted, n.author, n.karma_fudge,
+         p.username, p.display, p.avatar, p.is_mod,
+         e.username as edited_by, n.edited_at,
+         (select coalesce(sum(v.vote), 0) from wall_votes v where v.note_id = n.id)
+           + n.karma_fudge as karma
+  from wall_notes n
+  join wall_people p on p.id = n.author
+  left join wall_people e on e.id = n.edited_by
+  where n.reply_to is not null
+  order by n.posted;
+
+grant select on wall_comments to authenticated;

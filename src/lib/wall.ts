@@ -111,6 +111,9 @@ export type Comment = {
   username: string; display: string; avatar: string; is_mod: boolean
   edited_by: string | null
   edited_at: string | null
+  /** Votes plus whatever a moderator has added, same as a floot. */
+  karma: number
+  karma_fudge: number
 }
 
 /* ------------------------------------------------------------ session */

@@ -443,6 +443,46 @@ function Waiting({ me, wall }: { me: Person; wall: Wall }) {
   )
 }
 
+/**
+ * Fetch it all again, without reloading the page.
+ *
+ * Everything here arrives on a timer of nobody's: a floot somebody else
+ * wrote, a vote, a friend request, a message. There is no socket and no
+ * poll — a deliberate choice at this size, since five people do not need
+ * a live connection — so the honest answer is a button that says it is
+ * the one you press.
+ *
+ * `recheck` rather than `refresh`, because it asks who you are as well:
+ * being let in is the one change where the page you want is a different
+ * page, not the same one with more in it.
+ */
+function Again({ wall }: { wall: Wall }) {
+  const [spinning, setSpinning] = useState(false)
+
+  const go = async () => {
+    setSpinning(true)
+    try { await wall.recheck() } finally { setSpinning(false) }
+  }
+
+  return (
+    <button
+      type="button"
+      className={spinning ? 'again is-spinning' : 'again'}
+      aria-label="fetch it all again"
+      title="refresh"
+      disabled={spinning}
+      onClick={() => { void go() }}
+    >
+      <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"
+        fill="none" stroke="currentColor" strokeWidth="2.1"
+        strokeLinecap="round" strokeLinejoin="round">
+        <path d="M20.9 12a8.9 8.9 0 1 1-2.6-6.3" />
+        <path d="M20.9 3.3v5.8h-5.8" />
+      </svg>
+    </button>
+  )
+}
+
 /* ---------------------------------------------------------------- me */
 
 /**
@@ -600,7 +640,10 @@ function Bubble() {
  * lib/wall where it belongs; this only says which way it was pressed.
  */
 function Karma({ note, wall, open, onOpen }: {
-  note: Note; wall: Wall; open: boolean; onOpen: () => void
+  /* The two fields it reads, so a comment qualifies without being a
+     floot. It was `Note`, which is thirty fields of which it used two. */
+  note: { id: number; karma: number }
+  wall: Wall; open: boolean; onOpen: () => void
 }) {
   const mine = wall.myVote.get(note.id)
   const [said, setSaid] = useState<string | null>(null)
@@ -630,6 +673,140 @@ function Karma({ note, wall, open, onOpen }: {
 }
 
 /**
+ * Who voted, over the page.
+ *
+ * Lifted out of Floot so a comment can have it too rather than a second
+ * copy of it — the panel is forty lines of lists, splits, invented bots
+ * and a moderator's form, and two of those drift apart the week after
+ * they are written.
+ *
+ * It takes the three fields it actually reads, so a floot and a comment
+ * both satisfy it without either pretending to be the other.
+ */
+function Voters({ what, wall, onClose }: {
+  what: { id: number; karma: number; karma_fudge: number }
+  wall: Wall
+  onClose: () => void
+}) {
+  const [fudge, setFudge] = useState(String(what.karma_fudge))
+  const [said, setSaid] = useState<string | null>(null)
+
+  const run = async (job: Promise<void>) => {
+    setSaid(null)
+    try { await job } catch (e) { setSaid(plainly(e)) }
+  }
+
+  const votes = wall.voters.filter((v) => v.note_id === what.id)
+  const realUp = votes.filter((v) => v.vote === 1)
+  const realDown = votes.filter((v) => v.vote === -1)
+
+  /**
+   * The bots a moderator's adjustment stands for.
+   *
+   * Invented here and nowhere else — there are no rows for these, and the
+   * two lists keep the real voters first and in front. That is the point
+   * of `karma_fudge` being a column of its own rather than fake votes: a
+   * number can be made to say anything, and the people behind it are
+   * still only the ones who pressed an arrow. The bots are what the
+   * difference looks like, named so nobody mistakes them for anybody.
+   */
+  const SHOWN = 40
+  const bots = (n: number, from: number) => Array.from({ length: n }, (_, i) => ({
+    voter: `bot${from + i}`,
+    username: `bot${from + i}`,
+    display: `Bot ${from + i}`,
+    avatar: '',
+    bot: true,
+  }))
+
+  /* Where the real people stop. The list is already built real-first, but
+     "first" only tells a reader anything if they can see where the line
+     is — otherwise a row of faces is a row of faces and Bot 3 reads as
+     somebody's username. */
+  const edge = (real: number, fake: number) =>
+    real > 0 && fake > 0 ? real : -1
+  const adj = what.karma_fudge
+  const up = [...realUp, ...(adj > 0 ? bots(Math.min(adj, SHOWN), 1) : [])]
+  const down = [...realDown, ...(adj < 0 ? bots(Math.min(-adj, SHOWN), 1) : [])]
+  /* A moderator can type 400. Forty faces is already more than anybody
+     reads, and four hundred is a page of them. */
+  const moreUp = adj > SHOWN ? adj - SHOWN : 0
+  const moreDown = -adj > SHOWN ? -adj - SHOWN : 0
+
+  return (
+        <Sheet onClose={() => onClose()} label="who voted">
+          <div className="flutter-pop">
+            <p className="sheet-eyebrow">{what.karma} karma</p>
+            <h2 className="sheet-title">who voted</h2>
+
+            <div className="pop-votes">
+              <div className="pop-box">
+                <span className="pop-head">▲ up · {realUp.length + Math.max(adj, 0)}</span>
+                {up.length === 0 ? <p className="quiet">nobody</p> : (
+                  <ul className="pop-list">
+                    {up.map((v, i) => (
+                      <Fragment key={v.voter}>
+                        {i === edge(realUp.length, up.length - realUp.length) && (
+                          <li className="pop-split" aria-hidden="true" />
+                        )}
+                        <li>
+                          <Face who={v} />
+                          <Names who={{ display: v.display, username: v.username }} />
+                        </li>
+                      </Fragment>
+                    ))}
+                    {moreUp > 0 && <li className="quiet">and {moreUp} more bots</li>}
+                  </ul>
+                )}
+              </div>
+              <div className="pop-box">
+                <span className="pop-head">▼ down · {realDown.length + Math.max(-adj, 0)}</span>
+                {down.length === 0 ? <p className="quiet">nobody</p> : (
+                  <ul className="pop-list">
+                    {down.map((v, i) => (
+                      <Fragment key={v.voter}>
+                        {i === edge(realDown.length, down.length - realDown.length) && (
+                          <li className="pop-split" aria-hidden="true" />
+                        )}
+                        <li>
+                          <Face who={v} />
+                          <Names who={{ display: v.display, username: v.username }} />
+                        </li>
+                      </Fragment>
+                    ))}
+                    {moreDown > 0 && <li className="quiet">and {moreDown} more bots</li>}
+                  </ul>
+                )}
+              </div>
+            </div>
+
+            {/* Shown with its parts, so a moderator can see what they are
+                overriding rather than only the total — and so the two
+                lists above stay the people who actually pressed an arrow,
+                whatever the number ends up saying. */}
+            {wall.mod && (
+              <form className="fudge" onSubmit={async (e) => {
+                e.preventDefault()
+                await run(wall.modKarma(what.id, Number(fudge) || 0))
+              }}>
+                <label className="field">
+                  <span>moderator adjustment</span>
+                  <input type="number" value={fudge}
+                    onChange={(e) => setFudge(e.target.value)} />
+                </label>
+                <p className="row">
+                  <button type="submit" className="modbtn">set</button>
+                </p>
+              </form>
+            )}
+
+            {said && <p className="oops">{said}</p>}
+          </div>
+        </Sheet>
+  )
+}
+
+/**
  * One comment, with the same two powers its parent floot has.
  *
  * Its own component because the editor needs somewhere to keep a draft,
@@ -643,6 +820,7 @@ function Karma({ note, wall, open, onOpen }: {
  */
 function Said({ said, wall }: { said: Comment; wall: Wall }) {
   const mine = wall.me?.id === said.author
+  const [votesUp, setVotesUp] = useState(false)
   const [editing, setEditing] = useState(false)
   const [body, setBody] = useState(said.body)
   const [oops, setOops] = useState<string | null>(null)
@@ -654,7 +832,20 @@ function Said({ said, wall }: { said: Comment; wall: Wall }) {
 
   return (
     <li className="said">
-      <Face who={said} />
+      {/* The same column as a floot's, narrower. A comment is a thing
+          somebody said, so it can be agreed with — and the arrows were
+          always allowed by the policy; only the number was missing from
+          the view. See the comment-voting section of the schema. */}
+      <div className="said-left">
+        <Face who={said} />
+        {/* `?? 0` for the hour between pushing this and running the
+            schema: until wall_comments selects the sum, every comment
+            arrives without the field and the arrows would sit under the
+            word `undefined`. */}
+        <Karma note={{ id: said.id, karma: said.karma ?? 0 }} wall={wall}
+          open={votesUp} onOpen={() => setVotesUp((v) => !v)} />
+      </div>
+
       <div className="said-body">
         <p className="floot-head">
           <Names who={shown(wall, said, said.author)} />
@@ -690,6 +881,12 @@ function Said({ said, wall }: { said: Comment; wall: Wall }) {
         )}
         {oops && <p className="oops">{oops}</p>}
       </div>
+
+      {votesUp && (
+        <Voters
+          what={{ id: said.id, karma: said.karma ?? 0, karma_fudge: said.karma_fudge ?? 0 }}
+          wall={wall} onClose={() => setVotesUp(false)} />
+      )}
     </li>
   )
 }
@@ -705,46 +902,9 @@ function Floot({ note, wall }: { note: Note; wall: Wall }) {
   const [votesUp, setVotesUp] = useState(false)
   const [reply, setReply] = useState('')
   const [body, setBody] = useState(note.body)
-  const [fudge, setFudge] = useState(String(note.karma_fudge))
   const [said, setSaid] = useState<string | null>(null)
 
   const mine = wall.me?.id === note.author
-  const votes = wall.voters.filter((v) => v.note_id === note.id)
-  const realUp = votes.filter((v) => v.vote === 1)
-  const realDown = votes.filter((v) => v.vote === -1)
-
-  /**
-   * The bots a moderator's adjustment stands for.
-   *
-   * Invented here and nowhere else — there are no rows for these, and the
-   * two lists keep the real voters first and in front. That is the point
-   * of `karma_fudge` being a column of its own rather than fake votes: a
-   * number can be made to say anything, and the people behind it are
-   * still only the ones who pressed an arrow. The bots are what the
-   * difference looks like, named so nobody mistakes them for anybody.
-   */
-  const SHOWN = 40
-  const bots = (n: number, from: number) => Array.from({ length: n }, (_, i) => ({
-    voter: `bot${from + i}`,
-    username: `bot${from + i}`,
-    display: `Bot ${from + i}`,
-    avatar: '',
-    bot: true,
-  }))
-
-  /* Where the real people stop. The list is already built real-first, but
-     "first" only tells a reader anything if they can see where the line
-     is — otherwise a row of faces is a row of faces and Bot 3 reads as
-     somebody's username. */
-  const edge = (real: number, fake: number) =>
-    real > 0 && fake > 0 ? real : -1
-  const adj = note.karma_fudge
-  const up = [...realUp, ...(adj > 0 ? bots(Math.min(adj, SHOWN), 1) : [])]
-  const down = [...realDown, ...(adj < 0 ? bots(Math.min(-adj, SHOWN), 1) : [])]
-  /* A moderator can type 400. Forty faces is already more than anybody
-     reads, and four hundred is a page of them. */
-  const moreUp = adj > SHOWN ? adj - SHOWN : 0
-  const moreDown = -adj > SHOWN ? -adj - SHOWN : 0
   const kids = wall.comments.filter((c) => c.reply_to === note.id)
   const quoted = note.refloot_of !== null && note.quoted_username
 
@@ -867,75 +1027,7 @@ function Floot({ note, wall }: { note: Note; wall: Wall }) {
             page's font or lower case reaches it by inheritance. Hence the
             wrapper. */}
         {votesUp && (
-          <Sheet onClose={() => setVotesUp(false)} label="who voted">
-            <div className="flutter-pop">
-              <p className="sheet-eyebrow">{note.karma} karma</p>
-              <h2 className="sheet-title">who voted</h2>
-
-              <div className="pop-votes">
-                <div className="pop-box">
-                  <span className="pop-head">▲ up · {realUp.length + Math.max(adj, 0)}</span>
-                  {up.length === 0 ? <p className="quiet">nobody</p> : (
-                    <ul className="pop-list">
-                      {up.map((v, i) => (
-                        <Fragment key={v.voter}>
-                          {i === edge(realUp.length, up.length - realUp.length) && (
-                            <li className="pop-split" aria-hidden="true" />
-                          )}
-                          <li>
-                            <Face who={v} />
-                            <Names who={{ display: v.display, username: v.username }} />
-                          </li>
-                        </Fragment>
-                      ))}
-                      {moreUp > 0 && <li className="quiet">and {moreUp} more bots</li>}
-                    </ul>
-                  )}
-                </div>
-                <div className="pop-box">
-                  <span className="pop-head">▼ down · {realDown.length + Math.max(-adj, 0)}</span>
-                  {down.length === 0 ? <p className="quiet">nobody</p> : (
-                    <ul className="pop-list">
-                      {down.map((v, i) => (
-                        <Fragment key={v.voter}>
-                          {i === edge(realDown.length, down.length - realDown.length) && (
-                            <li className="pop-split" aria-hidden="true" />
-                          )}
-                          <li>
-                            <Face who={v} />
-                            <Names who={{ display: v.display, username: v.username }} />
-                          </li>
-                        </Fragment>
-                      ))}
-                      {moreDown > 0 && <li className="quiet">and {moreDown} more bots</li>}
-                    </ul>
-                  )}
-                </div>
-              </div>
-
-              {/* Shown with its parts, so a moderator can see what they are
-                  overriding rather than only the total — and so the two
-                  lists above stay the people who actually pressed an arrow,
-                  whatever the number ends up saying. */}
-              {wall.mod && (
-                <form className="fudge" onSubmit={async (e) => {
-                  e.preventDefault()
-                  await run(wall.modKarma(note.id, Number(fudge) || 0))
-                }}>
-                  <label className="field">
-                    <span>moderator adjustment</span>
-                    <input type="number" value={fudge}
-                      onChange={(e) => setFudge(e.target.value)} />
-                  </label>
-                  <p className="row">
-                    <button type="submit" className="modbtn">set</button>
-                  </p>
-                </form>
-              )}
-
-              {said && <p className="oops">{said}</p>}
-            </div>
-          </Sheet>
+          <Voters what={note} wall={wall} onClose={() => setVotesUp(false)} />
         )}
 
         {talking && (
@@ -1688,6 +1780,7 @@ export default function Wall() {
     <section className="flutter">
       <div className="flutter-top">
         <h2 className="flutter-name">flutterer</h2>
+        {wall.inside && <Again wall={wall} />}
         {/* `inside`, not `me`. An account that is waiting has a profile
             and a working token; what it does not have is a room, so it
             does not get the tabs that lead to one. */}
