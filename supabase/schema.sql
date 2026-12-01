@@ -1135,3 +1135,180 @@ create view wall_comments with (security_invoker = on) as
   order by n.posted;
 
 grant select on wall_comments to authenticated;
+
+-- ============================================================
+-- the whole graph, asking included
+-- ============================================================
+
+-- AN UNANSWERED REQUEST IS NOW PUBLIC TO THE ROOM TOO.
+--
+-- Until this, the dashed lines on the graph were only ever your own.
+-- `bonds_read` let an accepted bond through to every member and a pending
+-- one through to its two people alone, so the picture was public about
+-- friendship and private about asking: you could see who knew whom, and
+-- only you could see who you had asked.
+--
+-- Ivan asked for the asks to be visible to everybody, and it is his wall.
+-- Written down here rather than waved through, because the policy is where
+-- the decision actually lives and the change is a real one: that X asked Y,
+-- and that Y has not answered, is now something the whole room can read.
+-- An unanswered request is the most legible thing on a social page — it is
+-- a rejection in progress — and a future reader of this file should find
+-- that said plainly next to the rule instead of inferring it from a
+-- `using` clause.
+--
+-- The two-party clause goes, because `wall_in()` already covers everybody
+-- it used to reach. A pending account still sees nothing; it has no bonds
+-- to see, since `bonds_ask` requires membership to make one.
+drop policy if exists bonds_read on wall_bonds;
+create policy bonds_read on wall_bonds
+  for select using (wall_in() or wall_mod());
+
+-- ============================================================
+-- a deleted floot is not gone, it is in the bin
+-- ============================================================
+
+-- DELETING USED TO MEAN DELETE, and that was the whole of it: the row went,
+-- its karma went, its comments were orphaned, and at nine in the morning
+-- there was nothing to undo. A wall where the worst thing anybody does is
+-- post something daft at two in the morning does not need that to be
+-- final. So deleting now files the floot away, and a moderator decides
+-- whether it comes back.
+--
+-- Two columns rather than a flag, because `when` and `by whom` are the
+-- questions a bin gets asked, and a boolean answers neither.
+alter table wall_notes add column if not exists binned_at timestamptz;
+alter table wall_notes add column if not exists binned_by uuid
+  references wall_people (id) on delete set null;
+
+-- Partial, because the bin is the small end of this table and the feed
+-- reads `binned_at is null` on every single query.
+create index if not exists wall_notes_binned on wall_notes (binned_at)
+  where binned_at is not null;
+
+-- A BINNED FLOOT IS A MODERATOR'S TO SEE AND NOBODY ELSE'S.
+--
+-- This is the part that makes the bin a bin rather than a column nobody
+-- renders. Hiding binned rows in the views alone would have left them
+-- sitting in `wall_notes`, one `?binned_at=not.is.null` away from anybody
+-- with the publishable key and a signed-in session — which is to say,
+-- deleting would have published the thing instead of hiding it.
+drop policy if exists notes_read on wall_notes;
+create policy notes_read on wall_notes
+  for select using (wall_in() and (binned_at is null or wall_mod()));
+
+-- Only a moderator can actually destroy one. An author's delete is now a
+-- bin, which is the point; but something has to be able to really go —
+-- a phone number, a real name, a thing about somebody who never agreed to
+-- be on this page — and that is Ivan's to do and nobody else's.
+drop policy if exists notes_remove on wall_notes;
+create policy notes_remove on wall_notes
+  for delete using (wall_mod());
+
+-- THE COLUMNS THEMSELVES ARE NOT WRITABLE, and this is the line that makes
+-- the rest of it true. `notes_change` lets an author update their own
+-- floot, and a policy chooses rows, not columns — so without this an
+-- author could PATCH `binned_at` back to null and let themselves out of
+-- the bin, or stamp somebody else's name into `binned_by`. Column grants
+-- are the only guard there is at that level, and a table-level update
+-- grant cannot be narrowed, so it is withdrawn and re-issued per column.
+revoke update on wall_notes from authenticated;
+grant update (body, edited_by, karma_fudge) on wall_notes to authenticated;
+
+-- Which leaves these two as the only way in. Definer, so they can write
+-- columns the caller cannot, and each one checks for itself: binning is
+-- the author's or a moderator's, restoring is a moderator's alone. An
+-- author who bins their own floot therefore has to ask for it back, which
+-- is the asymmetry Ivan asked for — the bin is his screen.
+create or replace function wall_bin(note bigint)
+returns void language plpgsql security definer set search_path = public as $$
+declare whose uuid;
+begin
+  if not wall_in() then raise exception 'not a member'; end if;
+  select author into whose from wall_notes where id = note and binned_at is null;
+  if whose is null then raise exception 'no such floot'; end if;
+  if whose <> auth.uid() and not wall_mod() then
+    raise exception 'not yours to delete';
+  end if;
+  update wall_notes set binned_at = now(), binned_by = auth.uid() where id = note;
+end $$;
+
+create or replace function wall_unbin(note bigint)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not wall_mod() then raise exception 'not a moderator'; end if;
+  update wall_notes set binned_at = null, binned_by = null where id = note;
+end $$;
+
+revoke all on function wall_bin(bigint)   from public;
+revoke all on function wall_unbin(bigint) from public;
+grant execute on function wall_bin(bigint)   to authenticated;
+grant execute on function wall_unbin(bigint) to authenticated;
+
+-- The bin itself. `security_invoker`, so the policy above is what empties
+-- it for everybody who is not a moderator — the view does not check, it
+-- simply asks, and a member's ask comes back with nothing in it.
+drop view if exists wall_binned;
+create view wall_binned with (security_invoker = on) as
+  select
+    n.id, n.reply_to, n.body, n.posted, n.author, n.refloot_of, n.binned_at,
+    p.username, p.display, p.avatar, p.is_mod,
+    b.display as binned_by_display,
+    (select count(*) from wall_notes c
+      where c.reply_to = n.id and c.binned_at is null) as comments
+  from wall_notes n
+  join wall_people p on p.id = n.author
+  left join wall_people b on b.id = n.binned_by
+  where n.binned_at is not null
+  order by n.binned_at desc;
+
+grant select on wall_binned to authenticated;
+
+-- And both reading views skip the bin. The policy already hides binned
+-- rows from a member, so this is here for the moderator: without it the
+-- one person who can restore a floot is also the one person whose own
+-- timeline is full of the floots they deleted.
+--
+-- The counts gain the same condition. `3 comments` has to mean the same
+-- number to everybody, and a subquery obeys the policy too — so without
+-- this the room would see one figure and Ivan another.
+drop view if exists wall_feed;
+create view wall_feed with (security_invoker = on) as
+  select
+    n.id, n.body, n.posted, n.author, n.refloot_of, n.karma_fudge, n.edited_at,
+    p.username, p.display, p.avatar, p.bio, p.is_mod,
+    e.username as edited_by,
+    (select coalesce(sum(v.vote), 0) from wall_votes v where v.note_id = n.id)
+      + n.karma_fudge                                                    as karma,
+    (select count(*) from wall_notes r
+      where r.refloot_of = n.id and r.binned_at is null)                 as refloots,
+    (select count(*) from wall_notes c
+      where c.reply_to = n.id and c.binned_at is null)                   as comments,
+    o.body        as quoted_body,
+    op.username   as quoted_username,
+    op.display    as quoted_display,
+    op.avatar     as quoted_avatar
+  from wall_notes n
+  join wall_people p on p.id = n.author
+  left join wall_people e on e.id = n.edited_by
+  left join wall_notes  o on o.id = n.refloot_of
+  left join wall_people op on op.id = o.author
+  where n.reply_to is null and n.binned_at is null
+  order by n.posted desc;
+
+grant select on wall_feed to authenticated;
+
+drop view if exists wall_comments;
+create view wall_comments with (security_invoker = on) as
+  select n.id, n.reply_to, n.body, n.posted, n.author, n.karma_fudge,
+         p.username, p.display, p.avatar, p.is_mod,
+         e.username as edited_by, n.edited_at,
+         (select coalesce(sum(v.vote), 0) from wall_votes v where v.note_id = n.id)
+           + n.karma_fudge as karma
+  from wall_notes n
+  join wall_people p on p.id = n.author
+  left join wall_people e on e.id = n.edited_by
+  where n.reply_to is not null and n.binned_at is null
+  order by n.posted;
+
+grant select on wall_comments to authenticated;

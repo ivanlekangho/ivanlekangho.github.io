@@ -3263,6 +3263,69 @@ html[data-push='up'] .page-step-up .page-step-ring circle { opacity: 1; }
 .flutter .field-file { display: flex; align-items: center; gap: var(--space-3); }
 .flutter .field-file input[type="file"] { font-family: inherit; font-size: 0.74rem; min-width: 0; }
 
+/* ---- choosing a picture ---------------------------------------------
+   The file input is still in the markup and still does the work; it is
+   hidden because a styled button in front of it is the only way to have a
+   drop target and a keyboard-reachable control be the same object. Not
+   `display: none` on the button — on the INPUT, which nothing ever has to
+   focus because the button forwards the click. */
+.pic { display: grid; gap: var(--space-3); justify-items: start; }
+.pic-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+.pic-drop {
+  display: flex; align-items: center; gap: var(--space-3);
+  width: 100%; max-width: 19rem; padding: var(--space-3);
+  background: var(--paper-2);
+  border: 1.5px dashed #CBD2D9; border-radius: var(--f-round);
+  font-family: inherit; font-size: 0.78rem; color: #5C6572;
+  text-align: left; cursor: pointer;
+  transition: border-color 120ms, background 120ms;
+}
+.pic-drop:hover { border-color: var(--f-red); }
+.pic-drop.is-over {
+  border-color: var(--f-red); border-style: solid;
+  background: color-mix(in srgb, var(--f-red) 7%, var(--paper-2));
+}
+.pic-drop:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.pic-drop-icon {
+  flex: none; display: grid; place-items: center;
+  width: 2.75rem; height: 2.75rem;
+  background: #DFE4E9; border: 1px solid #CBD2D9; border-radius: var(--f-round);
+  overflow: hidden;
+}
+.pic-drop-icon svg { width: 100%; height: 100%; }
+.pic-drop-say { min-width: 0; }
+
+/* The window over the picture. `touch-action: none` is load-bearing: a
+   drag on a phone is a scroll until something says otherwise, and without
+   it the pointermove events never arrive at all. */
+.pic-crop { display: grid; gap: var(--space-3); justify-items: start; }
+.pic-win {
+  position: relative; overflow: hidden;
+  width: 13rem; height: 13rem;
+  background: #DFE4E9; border: 1px solid #CBD2D9; border-radius: var(--f-round);
+  touch-action: none; cursor: grab; user-select: none;
+}
+.pic-win:active { cursor: grabbing; }
+.pic-win:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.pic-win img { position: absolute; max-width: none; display: block; }
+
+/* What will actually be kept. The ring is a circle with an enormous
+   shadow around it, clipped by the window's own overflow — which dims
+   every corner the avatar is going to throw away without needing a second
+   element per corner. */
+.pic-ring {
+  position: absolute; inset: 0; border-radius: 999px;
+  box-shadow: 0 0 0 999px rgb(255 255 255 / 0.45);
+  border: 1px solid rgb(255 255 255 / 0.9);
+  pointer-events: none;
+}
+
+.pic-tools { display: grid; gap: var(--space-3); }
+.pic-zoom { display: flex; align-items: center; gap: var(--space-3); }
+.pic-zoom input[type="range"] { width: 9rem; accent-color: var(--f-red); }
+.pic-oops { display: block; }
+
 .flutter .row {
   margin: 0; max-width: none;
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3);
@@ -3950,13 +4013,43 @@ button.floot-edited:hover { text-decoration-style: solid; }
   max-width: 34rem;
 }
 .was li { display: grid; gap: 1px; }
-.was-when { color: #A6AEB9; font-size: 0.66rem; }
+.was-when {
+  color: #A6AEB9; font-size: 0.66rem;
+  display: flex; gap: 0.45rem; align-items: baseline; flex-wrap: wrap;
+}
 .was-text {
   color: #7A838F; font-size: 0.82rem; line-height: 1.4;
   white-space: pre-wrap; overflow-wrap: anywhere; text-transform: none;
 }
-.dm .was { border-left-color: rgb(255 255 255 / 0.4); padding-left: var(--space-2); }
-.dm.is-mine .was-when, .dm.is-mine .was-text { color: rgb(255 255 255 / 0.8); }
+
+/* Which version you are looking at. Without this the chain is three
+   paragraphs of grey and the reader has to infer from the dates which one
+   came first — so every link is named, and the name sits in front of the
+   person who wrote it rather than on a line of its own. */
+.was-label {
+  color: #B3261E; font-size: 0.58rem; letter-spacing: 0.1em;
+  text-transform: uppercase; flex: none;
+}
+.was-empty { font-style: italic; }
+
+/* The current text, at the end of its own chain. Darker than the versions
+   above it, because it is the one that is still true. */
+.was-latest .was-label { color: #6B737E; }
+.was-latest .was-text { color: #3B4350; }
+.was li { grid-template-columns: minmax(0, 1fr); }
+
+/* Edited before any of this was recorded. */
+.was-none {
+  margin: var(--space-2) 0 0; padding-left: var(--space-3);
+  border-left: 2px dashed #DCE1E6;
+  max-width: 34rem; color: #A6AEB9; font-size: 0.72rem; line-height: 1.4;
+}
+
+.dm .was, .dm .was-none { border-left-color: rgb(255 255 255 / 0.4); padding-left: var(--space-2); }
+.dm.is-mine .was-when, .dm.is-mine .was-text,
+.dm.is-mine .was-none { color: rgb(255 255 255 / 0.8); }
+.dm.is-mine .was-label, .dm.is-mine .was-latest .was-label { color: rgb(255 255 255 / 0.65); }
+.dm.is-mine .was-latest .was-text { color: #fff; }
 
 /* ---- the waiting room ------------------------------------------------
    The same card as the profile, because that is what it is: your account,
@@ -3994,6 +4087,24 @@ button.floot-edited:hover { text-decoration-style: solid; }
   display: block;
 }
 .queue-head .quiet { letter-spacing: 0.06em; text-transform: lowercase; }
+
+/* ---- the bin --------------------------------------------------------
+   Greyed rather than reddened, and that is the difference from the queue
+   above it. The queue is a decision waiting on Ivan; the bin is a pile of
+   things already decided, which he may or may not look at. Giving it the
+   same red border would have made deleted floots shout as loudly as
+   somebody knocking, and the dashed edge says `not on the timeline` in
+   the same language the version history uses. */
+.bin { border-color: #CBD2D9; border-style: dashed; }
+.bin-head { background: color-mix(in srgb, #8D96A3 8%, transparent); display: block; }
+.bin-head .quiet { letter-spacing: 0.06em; text-transform: lowercase; }
+.bin-row .desk-who { display: grid; gap: 2px; }
+.bin-what { color: #A6AEB9; font-size: 0.66rem; }
+.bin-body {
+  color: #5C6572; font-size: 0.86rem; line-height: 1.4;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.bin-when { color: #A6AEB9; font-size: 0.66rem; }
 
 /* The knock at the door, heard from the other screens. */
 .queue-note {

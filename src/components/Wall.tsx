@@ -1,6 +1,9 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import Sheet from './Sheet'
-import { shrink, useWall, type Bond, type Comment, type Note, type Person } from '../lib/wall'
+import {
+  measure, shrink, useWall,
+  type Bond, type Comment, type Crop, type Note, type Person,
+} from '../lib/wall'
 
 /**
  * flutterer — the wall behind the portrait.
@@ -17,7 +20,14 @@ import { shrink, useWall, type Bond, type Comment, type Note, type Person } from
 type Wall = ReturnType<typeof useWall>
 
 function plainly(e: unknown) {
-  const why = e instanceof Error ? e.message : 'something went wrong'
+  const raw = e instanceof Error ? e.message : 'something went wrong'
+  /* PostgREST hands a raised exception back as a JSON object, and the only
+     part of it anybody wants is one field. The functions in the schema
+     raise plain English on purpose — `not a moderator`, `not yours to
+     delete` — and without this the page printed the wrapper around it:
+     `{"code":"P0001","details":null,"hint":null,"message":"not a
+     moderator"}`, at a person who pressed a button. */
+  const why = unwrap(raw)
   if (/already registered/i.test(why)) return 'that email already has an account'
   /* Ordered: the refloot index is a duplicate-key error too, and the
      catch-all below used to claim a name collision for it — which is how
@@ -33,32 +43,89 @@ function plainly(e: unknown) {
   if (/rate limit|too many/i.test(why)) return 'too many tries, give it a minute'
   if (why === 'check your email') return 'account made — click the link in your email, then sign in'
   if (why === 'not allowed') return 'the database said no'
+  /* The gap between pushing this and pasting the schema, said plainly
+     instead of as `Could not find the function public.wall_bin(note) in
+     the schema cache`. Deliberately NOT a fallback to a plain DELETE: the
+     whole point of the bin is that deleting stops being final, and a
+     quiet hard delete whenever the function is missing would be the one
+     behaviour this was built to remove. Better to refuse and say why. */
+  if (/PGRST202/.test(raw) || /find the function/i.test(why)) {
+    return 'the database is behind the page — run supabase/schema.sql'
+  }
   return why
+}
+
+/** The message out of a PostgREST error body, or the body if it is not one. */
+function unwrap(said: string) {
+  if (!said.startsWith('{')) return said
+  try {
+    const body = JSON.parse(said) as { message?: unknown }
+    return typeof body.message === 'string' && body.message !== '' ? body.message : said
+  } catch {
+    return said
+  }
 }
 
 /**
  * The disclosure, and the history behind it.
  *
  * One place, so the floot, the comment and the message all say it the same
- * way. Pressing it shows what the thing used to say: a row per version,
- * oldest first, each with who changed it and when.
+ * way. Pressing it shows every version the thing has had: who wrote it,
+ * when, and what it said — starting with whoever posted it in the first
+ * place and ending with what is on screen now.
+ *
+ * WHICH VERSION BELONGS TO WHOM IS THE WHOLE TRICK HERE, because the table
+ * is shaped the other way round. `wall_edits` holds, per edit, the text as
+ * it stood BEFORE that edit, together with the person who replaced it. So
+ * a row does not describe a version somebody wrote — it describes a
+ * version somebody ENDED. Printing the rows as they come out gives you
+ * each old text under the name of the person who got rid of it, which is
+ * the opposite of authorship, and that is what this used to do.
+ *
+ * Shifted by one, it comes right. The first version was written by the
+ * author, when they posted. Every version after it was written by the
+ * editor of the row before. The current body is the last version and was
+ * written by the last editor — and it is not in the table at all, which is
+ * why `now` has to be handed in. Hence the three props: `who` and `when`
+ * attribute the original, the rows attribute everything after it, and
+ * `now` supplies the text of the final link.
  *
  * Who can see this is the database's business, not a check here — a floot's
  * history is readable by every member because the floot is; a message's is
  * readable by its two people and a moderator because the message is. The
  * list is simply whatever came back.
  */
-function Edited({ wall, kind, id, by, at }: {
+function Edited({ wall, kind, id, by, at, who, when, now }: {
   wall: Wall
   kind: 'note' | 'dm'
   id: number
+  /** The last editor, for the disclosure line itself. */
   by: string | null
   at: string | null
+  /** Who posted it, who therefore wrote the first version. */
+  who: string
+  /** When they posted it. */
+  when: string
+  /** What it says at this moment, which no row records. */
+  now: string
 }) {
   const [open, setOpen] = useState(false)
   if (!by) return null
 
   const was = wall.history.filter((h) => h.kind === kind && h.thing === id)
+
+  /* The shift described above. Each row hands its author credit to the
+     NEXT version along, and the original takes its name from the poster. */
+  const chain = was.length === 0 ? [] : [
+    { key: 'first', by: who, at: when, text: was[0].was, label: 'original' },
+    ...was.map((h, i) => ({
+      key: String(h.id),
+      by: h.display ?? 'somebody',
+      at: h.at,
+      text: i + 1 < was.length ? was[i + 1].was : now,
+      label: i + 1 < was.length ? 'then' : 'now',
+    })),
+  ]
 
   return (
     <>
@@ -67,19 +134,31 @@ function Edited({ wall, kind, id, by, at }: {
         edited by {by}{at && <> · {stamp(at)}</>}
       </button>
 
-      {open && (
-        <ul className="was">
-          {was.length === 0 && <li className="quiet">no earlier version recorded</li>}
-          {was.map((h) => (
-            <li key={h.id}>
+      {open && (chain.length === 0 ? (
+        /* Honest about the hole rather than terse about it. Edits made
+           before the wall started keeping old versions set `edited_by`
+           and wrote no row, so for those the original really is gone —
+           which is a different thing from "this was never edited", and
+           the reader deserves to be told which one they are looking at. */
+        <p className="was-none">
+          this was changed before the wall started keeping old versions,
+          so what it first said was not saved
+        </p>
+      ) : (
+        <ol className="was">
+          {chain.map((v) => (
+            <li key={v.key} className={v.label === 'now' ? 'was-latest' : undefined}>
               <span className="was-when">
-                {h.display ?? 'somebody'} · {stamp(h.at)}
+                <span className="was-label">{v.label}</span>
+                {v.by} · {stamp(v.at)}
               </span>
-              <span className="was-text">{h.was}</span>
+              <span className="was-text">
+                {v.text || <span className="was-empty">(nothing)</span>}
+              </span>
             </li>
           ))}
-        </ul>
-      )}
+        </ol>
+      ))}
     </>
   )
 }
@@ -172,6 +251,246 @@ function Names({ who }: { who: { display: string; username: string; is_mod?: boo
         {who.is_mod && <span className="mod-tag">mod</span>}
       </span>
       <span className="names-at">@{who.username}</span>
+    </span>
+  )
+}
+
+/**
+ * Choosing a picture: drop it, or click, and then say which bit of it.
+ *
+ * TWO THINGS WERE WRONG WITH THE FILE INPUT THIS REPLACES. Dropping a
+ * photograph onto it did nothing, because a bare `<input type=file>` is not
+ * a drop target — people try it, the browser helpfully navigates away to
+ * the image instead, and they lose the form they were filling in. And every
+ * picture was cropped dead centre, which is fine for a passport photo and
+ * wrong for almost anything else: a face at the edge of a wide photo came
+ * out as a shoulder.
+ *
+ * So this is a drop zone that is also a button, and once there is a file,
+ * a square window over it that can be dragged and zoomed. Everything is
+ * kept in SOURCE PIXELS rather than screen ones — `x`, `y` and `side` are
+ * a region of the file, and the scale to show it at is derived from the
+ * box each time it draws. The alternative, storing where the image sits on
+ * screen, means a crop that changes meaning when the window is resized or
+ * the phone is turned.
+ *
+ * The preview is a circle because the avatar is a circle everywhere else,
+ * and a cropper that shows a square while the result is round is a cropper
+ * that lies about the corners.
+ */
+function PicField({ value, onPick, onClear }: {
+  value: string
+  onPick: (data: string) => void
+  onClear?: () => void
+}) {
+  const [file, setFile] = useState<File | null>(null)
+  const [nat, setNat] = useState<{ w: number; h: number } | null>(null)
+  const [url, setUrl] = useState<string>('')
+  const [crop, setCrop] = useState<Crop>({ x: 0, y: 0, side: 1 })
+  const [over, setOver] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [oops, setOops] = useState<string | null>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+
+  /* Revoked on the way out, and on the way to the next picture. An object
+     URL is a reference the document holds onto until it is told not to,
+     so choosing six photographs in a row otherwise leaves five decoded
+     images in memory for the life of the page. */
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
+
+  const take = async (f: File | undefined | null) => {
+    if (!f) return
+    setOops(null)
+    if (!f.type.startsWith('image/')) {
+      setOops('that is not a picture')
+      return
+    }
+    try {
+      const size = await measure(f)
+      const side = Math.min(size.w, size.h)
+      if (url) URL.revokeObjectURL(url)
+      setFile(f)
+      setNat(size)
+      setUrl(URL.createObjectURL(f))
+      /* Opens on the centre square, which is exactly the crop every
+         picture used to get. Somebody who drops a photograph and presses
+         save without touching anything gets the old behaviour. */
+      setCrop({ x: (size.w - side) / 2, y: (size.h - side) / 2, side })
+    } catch {
+      setOops('that picture could not be opened')
+    }
+  }
+
+  const done = async () => {
+    if (!file) return
+    setBusy(true); setOops(null)
+    try {
+      onPick(await shrink(file, crop))
+      if (url) URL.revokeObjectURL(url)
+      setUrl(''); setFile(null); setNat(null)
+    } catch (err) {
+      setOops(plainly(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /* Dragging, in source pixels. The box is square and the crop is square,
+     so one number converts between them — and reading the box's width on
+     every move rather than once means the maths survives a resize. */
+  const per = () => (nat ? crop.side / (box.current?.clientWidth || 1) : 1)
+
+  const nudge = (dx: number, dy: number) => {
+    if (!nat || !Number.isFinite(dx) || !Number.isFinite(dy)) return
+    setCrop((c) => ({
+      ...c,
+      x: Math.max(0, Math.min(nat.w - c.side, c.x + dx)),
+      y: Math.max(0, Math.min(nat.h - c.side, c.y + dy)),
+    }))
+  }
+
+  /* WHERE THE POINTER WAS LAST, kept by hand, because `movementX` is not
+     everywhere. It is missing from PointerEvent on Safari before 17 — and
+     the browser that started all of this was one that could not encode
+     webp, so "old Safari" is not a hypothetical reader of this page.
+     Multiplying `undefined` gives NaN, NaN survives every clamp written
+     with Math.min, and the crop would have become `NaN%` on the first
+     drag: a picture that vanishes, with nothing in the console.
+     
+     Two clientX readings subtract to the same number everywhere. */
+  const was = useRef<{ x: number; y: number } | null>(null)
+
+  const grab = (e: React.PointerEvent) => {
+    was.current = { x: e.clientX, y: e.clientY }
+    /* Capture, so a drag that leaves the little box keeps working instead
+       of stopping dead at the border. Guarded because a pointer that has
+       already been released throws here, which would take the handler and
+       the rest of the drag with it. */
+    try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* fine */ }
+  }
+
+  const drag = (e: React.PointerEvent) => {
+    if (!nat || e.buttons === 0 || !was.current) return
+    const k = per()
+    const dx = e.clientX - was.current.x
+    const dy = e.clientY - was.current.y
+    was.current = { x: e.clientX, y: e.clientY }
+    nudge(-dx * k, -dy * k)
+  }
+
+  /* Zoom is expressed as "how many times into the picture", which is the
+     only version of it anybody has an intuition for. 1 is the whole of the
+     shorter side; 4 is a quarter of it. The centre is held, so zooming
+     does not walk the crop towards a corner. */
+  const zoom = nat ? Math.min(nat.w, nat.h) / crop.side : 1
+  const setZoom = (z: number) => {
+    if (!nat) return
+    const side = Math.min(nat.w, nat.h) / z
+    setCrop((c) => {
+      const cx = c.x + c.side / 2
+      const cy = c.y + c.side / 2
+      return {
+        side,
+        x: Math.max(0, Math.min(nat.w - side, cx - side / 2)),
+        y: Math.max(0, Math.min(nat.h - side, cy - side / 2)),
+      }
+    })
+  }
+
+  return (
+    <span className="pic">
+      <input ref={input} type="file" accept="image/*" className="pic-input"
+        onChange={(e) => { void take(e.target.files?.[0]); e.target.value = '' }} />
+
+      {file && nat ? (
+        <span className="pic-crop">
+          {/* The window. `touch-action: none` in the stylesheet, or a
+              drag on a phone scrolls the page instead of moving the
+              picture — the pointer events never arrive. */}
+          <div
+            ref={box} className="pic-win" tabIndex={0} role="application"
+            aria-label="drag to move the picture, arrow keys also work"
+            onPointerDown={grab}
+            onPointerMove={drag}
+            onPointerUp={() => { was.current = null }}
+            onPointerCancel={() => { was.current = null }}
+            onKeyDown={(e) => {
+              const step = crop.side / 12
+              if (e.key === 'ArrowLeft') { e.preventDefault(); nudge(-step, 0) }
+              if (e.key === 'ArrowRight') { e.preventDefault(); nudge(step, 0) }
+              if (e.key === 'ArrowUp') { e.preventDefault(); nudge(0, -step) }
+              if (e.key === 'ArrowDown') { e.preventDefault(); nudge(0, step) }
+            }}
+          >
+            <img
+              src={url} alt="" draggable={false}
+              style={{
+                /* Percentages of the box, so the browser does the scaling
+                   and nothing here needs to know the box's pixel size.
+                   The crop is `side` source pixels wide and fills the box,
+                   so the whole picture is w/side box-widths across. */
+                width: `${(nat.w / crop.side) * 100}%`,
+                height: `${(nat.h / crop.side) * 100}%`,
+                left: `${(-crop.x / crop.side) * 100}%`,
+                top: `${(-crop.y / crop.side) * 100}%`,
+              }}
+            />
+            <span className="pic-ring" aria-hidden="true" />
+          </div>
+
+          <span className="pic-tools">
+            <label className="pic-zoom">
+              <span className="quiet">zoom</span>
+              <input type="range" min={1} max={4} step={0.02} value={zoom}
+                onChange={(e) => setZoom(Number(e.target.value))} />
+            </label>
+            <span className="row">
+              <button type="button" className="btn btn-go" disabled={busy}
+                onClick={() => { void done() }}>
+                {busy ? 'shrinking' : 'use this'}
+              </button>
+              <button type="button" className="btn" disabled={busy}
+                onClick={() => {
+                  if (url) URL.revokeObjectURL(url)
+                  setUrl(''); setFile(null); setNat(null); setOops(null)
+                }}>cancel</button>
+            </span>
+          </span>
+        </span>
+      ) : (
+        /* A button, so the keyboard and a screen reader get the same thing
+            the mouse does. The drop handlers sit on it rather than on a
+            wrapper because the thing that lights up should be the thing
+            that accepts. */
+        <button
+          type="button"
+          className={over ? 'pic-drop is-over' : 'pic-drop'}
+          onClick={() => input.current?.click()}
+          onDragOver={(e) => { e.preventDefault(); setOver(true) }}
+          onDragEnter={(e) => { e.preventDefault(); setOver(true) }}
+          onDragLeave={() => setOver(false)}
+          onDrop={(e) => {
+            e.preventDefault()
+            setOver(false)
+            void take(e.dataTransfer.files?.[0])
+          }}
+        >
+          {value
+            ? <img className="face" src={value} alt="" />
+            : <span className="pic-drop-icon" aria-hidden="true">
+                <Nobody />
+              </span>}
+          <span className="pic-drop-say">
+            {value ? 'drop another, or click to choose' : 'drop a picture here, or click to choose'}
+          </span>
+        </button>
+      )}
+
+      {value && !file && onClear && (
+        <button type="button" className="tiny" onClick={onClear}>remove</button>
+      )}
+      {oops && <span className="oops pic-oops">{oops}</span>}
     </span>
   )
 }
@@ -302,16 +621,6 @@ function Door({ wall }: { wall: Wall }) {
     } catch (err) { setSaid(plainly(err)) } finally { setBusy(false) }
   }
 
-  /* shrink() throws on a picture it cannot get under the size ceiling,
-     and that has to be said out loud: an await with nowhere to land is an
-     unhandled rejection and a file input that silently did nothing. */
-  const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    setSaid(null)
-    try { setAvatar(await shrink(file)) } catch (err) { setSaid(plainly(err)) }
-  }
-
   return (
     <form className="door" onSubmit={go}>
       <div className="door-tabs" role="tablist">
@@ -353,10 +662,8 @@ function Door({ wall }: { wall: Wall }) {
           </label>
           <label className="field">
             <span>pic</span>
-            <span className="field-file">
-              <input type="file" accept="image/*" onChange={pick} />
-              {avatar && <img className="face" src={avatar} alt="" />}
-            </span>
+            <PicField value={avatar} onPick={setAvatar}
+              onClear={() => setAvatar('')} />
           </label>
         </>
       )}
@@ -546,13 +853,6 @@ function Edit({ me, wall }: { me: Person; wall: Wall }) {
     catch (err) { setSaid(plainly(err)) } finally { setBusy(false) }
   }
 
-  const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    setSaid(null)
-    try { setAvatar(await shrink(file)) } catch (err) { setSaid(plainly(err)) }
-  }
-
   return (
     <div className="card mine">
       <Face who={{ display, avatar }} size="lg" />
@@ -590,15 +890,8 @@ function Edit({ me, wall }: { me: Person; wall: Wall }) {
         </label>
         <label className="field">
           <span>pic</span>
-          <span className="field-file">
-            <input type="file" accept="image/*" onChange={pick} />
-            {avatar && (
-              <>
-                <img className="face" src={avatar} alt="" />
-                <button type="button" className="tiny" onClick={() => setAvatar('')}>remove</button>
-              </>
-            )}
-          </span>
+          <PicField value={avatar} onPick={setAvatar}
+            onClear={() => setAvatar('')} />
         </label>
         <p className="row">
           <button type="submit" className="btn btn-go" disabled={busy}>
@@ -851,7 +1144,8 @@ function Said({ said, wall }: { said: Comment; wall: Wall }) {
           <Names who={shown(wall, said, said.author)} />
           <span className="floot-when">{stamp(said.posted)}</span>
           <Edited wall={wall} kind="note" id={said.id}
-            by={said.edited_by} at={said.edited_at} />
+            by={said.edited_by} at={said.edited_at}
+            who={said.display} when={said.posted} now={said.body} />
         </p>
 
         {editing ? (
@@ -926,7 +1220,8 @@ function Floot({ note, wall }: { note: Note; wall: Wall }) {
           <Names who={shown(wall, note, note.author)} />
           <span className="floot-when">{stamp(note.posted)}</span>
           <Edited wall={wall} kind="note" id={note.id}
-            by={note.edited_by} at={note.edited_at} />
+            by={note.edited_by} at={note.edited_at}
+            who={note.display} when={note.posted} now={note.body} />
         </p>
 
         {quoted && !note.body && <p className="floot-did">reflooted</p>}
@@ -1097,14 +1392,18 @@ function Graph({
   onBlank?: () => void
 }) {
   const folk = wall.folk
-  /* Every bond this person can see, accepted or not. A pending one is
-     drawn dashed — the line is there because somebody asked, and it is not
-     solid because nobody has answered.
+  /* Every bond, accepted or not. A pending one is drawn dashed with an
+     arrowhead — the line is there because somebody asked, it is not solid
+     because nobody has answered, and it points at whoever has to answer.
      
-     Only YOUR pending requests appear, and that is the policy rather than
-     an omission: an accepted friendship is public to the room, an
-     unanswered request is between the two people in it. So the dashed
-     lines on this graph are always your own. */
+     THE ASKS ARE EVERYBODY'S NOW. They used to be yours alone: `bonds_read`
+     let an accepted bond through to the room and a pending one through to
+     its two people, so the dashed lines on this graph were always your own
+     and the picture was different for each person looking at it. Ivan
+     asked for them to be shown to everybody, so the policy was widened and
+     the graph is now the same picture for every member — which also means
+     an unanswered request is something the room can see, and the legend
+     below says `asked` to anybody, not just to the asker. */
   const edges = wall.bonds
 
   if (folk.length < 2) {
@@ -1388,6 +1687,85 @@ function BondBar({ wall, picked, person, onDone }: {
   )
 }
 
+/**
+ * What has been deleted, and the way back.
+ *
+ * Deleting on this page no longer removes anything — `wall_bin` stamps the
+ * floot and every reading view skips a stamped one, so the room sees it go
+ * while the row stays. This is the one screen where those rows exist, and
+ * it is a moderator's: `notes_read` hands a binned floot to a moderator and
+ * to nobody else, so for everybody else the list behind this is empty and
+ * the section never renders.
+ *
+ * It shows what the thing said, because that is the only way to decide
+ * about it, and it names whoever binned it — usually the person who wrote
+ * it, occasionally Ivan, and the difference matters when you are deciding
+ * whether to put something back that somebody else wanted gone.
+ *
+ * Two ways out, and they are deliberately not alike. `restore` is a
+ * toggle: the floot returns with its karma, its comments and its place in
+ * the timeline, because nothing was ever taken away. `delete for good` is
+ * the real DELETE, takes the replies and votes with it, and is the only
+ * thing on this screen that cannot be undone — so it asks first, and the
+ * question says what goes rather than repeating the button.
+ */
+function Bin({ wall }: { wall: Wall }) {
+  const [said, setSaid] = useState<string | null>(null)
+  const run = async (job: Promise<void>) => {
+    setSaid(null)
+    try { await job } catch (e) { setSaid(plainly(e)) }
+  }
+
+  if (!wall.mod || wall.binned.length === 0) return null
+
+  return (
+    <ul className="desk bin">
+      <li className="desk-row bin-head">
+        <span className="quiet">
+          deleted · {wall.binned.length} {wall.binned.length === 1 ? 'floot' : 'floots'}
+        </span>
+      </li>
+      {said && <li className="desk-row"><span className="oops">{said}</span></li>}
+      {wall.binned.map((b) => (
+        <li key={b.id} className="desk-row bin-row">
+          <Face who={b} />
+          <span className="desk-who">
+            <Names who={b} />
+            {/* What kind of thing it was, since the bin mixes them and a
+                comment out of its thread reads like a very short floot. */}
+            <span className="bin-what">
+              {b.reply_to !== null ? 'a comment' : b.refloot_of !== null ? 'a refloot' : 'a floot'}
+              {' · '}posted {stamp(b.posted)}
+              {b.comments > 0 && <> · {b.comments} {b.comments === 1 ? 'reply' : 'replies'} under it</>}
+            </span>
+            <span className="bin-body">
+              {b.body || <span className="was-empty">(nothing)</span>}
+            </span>
+            <span className="bin-when">
+              deleted by {b.binned_by_display ?? 'somebody'} · {stamp(b.binned_at)}
+            </span>
+          </span>
+          <span className="desk-acts">
+            <span className="mod-acts">
+              <button type="button" className="modbtn"
+                onClick={() => { void run(wall.restore(b.id)) }}>restore</button>
+              <button type="button" className="modbtn is-kill"
+                onClick={() => {
+                  const sure = window.confirm(
+                    `delete ${b.display}'s ${b.reply_to !== null ? 'comment' : 'floot'} for good?`
+                    + (b.comments > 0 ? ` its ${b.comments} ${b.comments === 1 ? 'reply goes' : 'replies go'} too.` : '')
+                    + ' this one cannot be undone.',
+                  )
+                  if (sure) void run(wall.destroy(b.id))
+                }}>delete for good</button>
+            </span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /** How I stand with somebody, from the one row that records it. */
 function standing(wall: Wall, otherId: string) {
   const me = wall.me?.id
@@ -1466,6 +1844,11 @@ function Network({ wall }: { wall: Wall }) {
           ))}
         </ul>
       )}
+
+      {/* Under the queue, because they are the same kind of screen: two
+          lists that only exist for the person who can do something about
+          them, above the room they are both about. */}
+      <Bin wall={wall} />
 
       <ul className="desk">
         {said && <li className="desk-row"><span className="oops">{said}</span></li>}
@@ -1692,7 +2075,9 @@ function Dms({ wall }: { wall: Wall }) {
                     {d.edited_by && <> · </>}
                     <Edited wall={wall} kind="dm" id={d.id}
                       by={d.edited_by ? (who(d.edited_by)?.display ?? 'a mod') : null}
-                      at={d.edited_at} />
+                      at={d.edited_at}
+                      who={who(d.sender)?.display ?? 'somebody'} when={d.sent}
+                      now={d.body} />
                   </span>
 
                   {(wall.mod || d.sender === me) && editing !== d.id && (

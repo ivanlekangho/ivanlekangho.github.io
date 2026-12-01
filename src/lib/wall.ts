@@ -76,6 +76,32 @@ export type Note = {
   quoted_avatar: string | null
 }
 
+/**
+ * A floot somebody deleted.
+ *
+ * Thinner than a Note on purpose: the bin is a list to read and decide
+ * about, not a timeline to use, so there is no karma, no refloot and
+ * nothing to vote on. `comments` is here because it is the one number
+ * that changes the decision — restoring a floot with eleven replies under
+ * it is not the same act as restoring one with none.
+ */
+export type Binned = {
+  id: number
+  reply_to: number | null
+  refloot_of: number | null
+  body: string
+  posted: string
+  author: string
+  username: string
+  display: string
+  avatar: string
+  is_mod: boolean
+  binned_at: string
+  /** Who put it there — the author themselves, usually. */
+  binned_by_display: string | null
+  comments: number
+}
+
 type Session = { access_token: string; refresh_token: string; expires_at: number }
 
 /** A friend request, in the direction it was asked. */
@@ -248,6 +274,7 @@ export function useWall() {
   }, [])
   const [comments, setComments] = useState<Comment[]>([])
   const [history, setHistory] = useState<Version[]>([])
+  const [binned, setBinned] = useState<Binned[]>([])
   const [trouble, setTrouble] = useState<string | null>(null)
   const live = useRef(true)
   const token = useRef<Session | null>(session)
@@ -322,6 +349,7 @@ export function useWall() {
       if (!live.current) return
       setNotes([]); setFolk([]); setBonds([]); setDms([])
       setMyVote(new Map()); setVoters([]); setComments([]); setHistory([])
+      setBinned([])
       setTrouble(null)
       return
     }
@@ -373,13 +401,19 @@ export function useWall() {
 
       /* Bonds and dms are filtered by their own policies to the rows this
          person is part of, so there is nothing to filter for here. */
-      const [mine, b, d, vt, cm, hs] = await Promise.all([
+      const [mine, b, d, vt, cm, hs, bn] = await Promise.all([
         id ? grab(`wall_votes?select=note_id,vote&voter=eq.${id}`) : Promise.resolve([]),
         grab('wall_bonds?select=*'),
         grab('wall_dms?select=*&order=sent'),
         grab('wall_voters?select=*'),
         grab('wall_comments?select=*'),
         grab('wall_history?select=*'),
+        /* Everybody asks for the bin and only a moderator is given
+           anything, which is `notes_read` doing the deciding rather than
+           a `wall.mod` check here. Asking unconditionally also means the
+           request is identical for every account, so the bin is not
+           something you can infer the existence of from the network tab. */
+        grab('wall_binned?select=*'),
       ])
       if (!live.current) return
       setMyVote(new Map((mine as { note_id: number; vote: 1 | -1 }[])
@@ -389,6 +423,7 @@ export function useWall() {
       setVoters(vt as Voter[])
       setComments(cm as Comment[])
       setHistory(hs as Version[])
+      setBinned(bn as Binned[])
       if (absent.length > 0) {
         setTrouble(
           `${absent.join(', ')} ${absent.length === 1 ? 'is' : 'are'} not there `
@@ -640,7 +675,40 @@ export function useWall() {
     await refresh()
   }, [me, rest, refresh])
 
+  /**
+   * Delete, which no longer deletes.
+   *
+   * `wall_bin` stamps the floot instead of removing the row, and every
+   * reading view skips a stamped one — so to the room this looks exactly
+   * as it did before, and to a moderator it is a list that can be undone.
+   * The author sees it go and that is the whole of their part in it; the
+   * function refuses to restore for anybody but a moderator, so the bin
+   * cannot be used as a draft folder.
+   *
+   * Still called `unsay` at the page's edge because that is what the
+   * button means. What happens behind it is the database's business.
+   */
   const unsay = useCallback(async (id: number) => {
+    await rest('rpc/wall_bin', { method: 'POST', body: JSON.stringify({ note: id }) })
+    await refresh()
+  }, [rest, refresh])
+
+  /** Back onto the timeline, with its karma and its comments intact. */
+  const restore = useCallback(async (id: number) => {
+    await rest('rpc/wall_unbin', { method: 'POST', body: JSON.stringify({ note: id }) })
+    await refresh()
+  }, [rest, refresh])
+
+  /**
+   * Gone for good, which is now a separate and moderator-only act.
+   *
+   * The bin exists so that deleting is not final, and this is the door out
+   * of it for the cases where final is the point — a phone number, a real
+   * name, something about somebody who never agreed to be on this page.
+   * A plain DELETE, which `notes_remove` allows to a moderator and nobody
+   * else, and which takes the floot's votes and replies with it.
+   */
+  const destroy = useCallback(async (id: number) => {
     await rest(`wall_notes?id=eq.${id}`, { method: 'DELETE' })
     await refresh()
   }, [rest, refresh])
@@ -823,6 +891,7 @@ export function useWall() {
 
   return {
     me, notes, myVote, voters, comments, history, bonds, dms, trouble, refresh,
+    binned,
     /**
      * The room, which is the people who are IN it.
      *
@@ -837,7 +906,7 @@ export function useWall() {
     /** Who is waiting. Empty for everybody except a moderator, by policy. */
     queue: folk.filter((p) => p.approved === false),
     signedIn: session !== null,
-    join, enter, leave, edit, say, unsay, vote, refloot,
+    join, enter, leave, edit, say, unsay, restore, destroy, vote, refloot,
     ask, accept, unbond, sendDm, rewriteDm, dropDm,
     /** What the interface draws from: the power, and the choice to use it. */
     mod: me?.is_mod === true && modOn,
@@ -886,14 +955,24 @@ export function useWall() {
  * What that cost is in `join` below. Measured on a real account: 99,062
  * characters.
  */
-export async function shrink(file: File, side = 192): Promise<string> {
+/**
+ * The square somebody chose, in the pixels of the file they chose it from.
+ *
+ * Source pixels rather than anything on screen, because the thing on
+ * screen is a scaled `<img>` whose size depends on the window — and a crop
+ * expressed in those would mean something different at a different width.
+ * The cropper does its arithmetic once, here is the answer.
+ */
+export type Crop = { x: number; y: number; side: number }
+
+export async function shrink(file: File, crop?: Crop, side = 192): Promise<string> {
   const bitmap = await createImageBitmap(file)
   try {
     /* Down a step at a time if the quality ladder cannot get under the
        budget. Two steps is enough from 192px; the guard is a guard, not a
        loop anybody is expected to reach the end of. */
     for (const edge of [side, Math.round(side / 1.5), Math.round(side / 2)]) {
-      const url = squeeze(paint(bitmap, edge))
+      const url = squeeze(paint(bitmap, edge, crop))
       if (url) return url
     }
     throw new Error('that picture will not shrink small enough — try a smaller one')
@@ -902,13 +981,44 @@ export async function shrink(file: File, side = 192): Promise<string> {
   }
 }
 
-/** The square itself. Cover, not contain: a face should fill the hole. */
-function paint(bitmap: ImageBitmap, side: number) {
+/** How big is the picture, for a cropper that has to know before it draws. */
+export async function measure(file: File): Promise<{ w: number; h: number }> {
+  const bitmap = await createImageBitmap(file)
+  try {
+    return { w: bitmap.width, h: bitmap.height }
+  } finally {
+    bitmap.close()
+  }
+}
+
+/**
+ * The square itself.
+ *
+ * With a crop, that exact region of the source — which is the point of
+ * having one, and why the nine-argument `drawImage` is here. Without one,
+ * cover from the centre, which is what every picture got before there was
+ * a way to say otherwise and is still what a picture gets if somebody
+ * drops one and saves without touching the handles.
+ */
+function paint(bitmap: ImageBitmap, side: number, crop?: Crop) {
   const canvas = document.createElement('canvas')
   canvas.width = side
   canvas.height = side
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('no canvas')
+
+  if (crop) {
+    /* Clamped here as well as in the cropper. The arithmetic on screen is
+       done in floats against a layout that can change under it, and
+       `drawImage` given a region hanging over the edge paints transparent
+       pixels into the overhang — a sliver of nothing down one side of a
+       face. One line, and the worst case becomes a crop a pixel off. */
+    const edge = Math.max(1, Math.min(crop.side, bitmap.width, bitmap.height))
+    const x = Math.max(0, Math.min(crop.x, bitmap.width - edge))
+    const y = Math.max(0, Math.min(crop.y, bitmap.height - edge))
+    ctx.drawImage(bitmap, x, y, edge, edge, 0, 0, side, side)
+    return canvas
+  }
 
   const scale = Math.max(side / bitmap.width, side / bitmap.height)
   const w = bitmap.width * scale
