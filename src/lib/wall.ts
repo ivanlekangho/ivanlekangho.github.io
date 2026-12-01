@@ -159,6 +159,34 @@ async function auth(path: string, body: unknown) {
   return json
 }
 
+/**
+ * Why a request failed, in words somebody can act on.
+ *
+ * The browser's own wording for "this never left the machine" is useless
+ * to a reader: Chrome says `Failed to fetch`, Safari `Load failed`,
+ * Firefox `NetworkError when attempting to fetch resource`. None of them
+ * name a cause, and on a page whose entire database lives on another
+ * origin the cause is nearly always something between the two — a
+ * content blocker, a school or office network, a captive portal.
+ *
+ * Worth saying because it was reported as the site being broken, by
+ * somebody who could not have known the difference.
+ */
+function why(e: unknown) {
+  const said = e instanceof Error ? e.message : String(e)
+  if (/failed to fetch|load failed|networkerror|network request failed/i.test(said)) {
+    return 'cannot reach the database at all — an ad or content blocker is the'
+      + ' usual reason, otherwise the network you are on'
+  }
+  /* The one failure anybody is likely to meet, and raw PostgREST JSON is a
+     poor way to be told about it: the project is reachable and the key is
+     right, the schema has simply not been applied yet. */
+  if (said.includes('PGRST205')) {
+    return 'the tables are not there yet — run supabase/schema.sql in the Supabase SQL editor'
+  }
+  return said
+}
+
 async function whoId(jwt: string | null) {
   if (!jwt) return null
   try {
@@ -366,16 +394,8 @@ export function useWall() {
       }
     } catch (e) {
       if (!live.current) return
-      const why = e instanceof Error ? e.message : 'could not reach the wall'
       setNotes([])
-      /* The one failure anybody is likely to meet, and raw PostgREST JSON
-         is a poor way to be told about it: the project is reachable and
-         the key is right, the schema has simply not been applied yet. */
-      setTrouble(
-        why.includes('PGRST205')
-          ? 'the tables are not there yet — run supabase/schema.sql in the Supabase SQL editor'
-          : why,
-      )
+      setTrouble(why(e))
     }
   }, [bearer])
 
@@ -412,10 +432,26 @@ export function useWall() {
         `${WALL_URL}/rest/v1/wall_people?select=*&id=eq.${id}`,
         { headers: { apikey: WALL_KEY, Authorization: `Bearer ${jwt}` } },
       )
+      /* CHECKED, because an error body is an object and `object[0]` is
+         undefined — so a 4xx read exactly like an empty list, which is to
+         say like somebody whose profile had been deleted. */
+      if (!row.ok) throw new Error(await row.text())
       const rows = (await row.json()) as Person[]
-      if (live.current) setMe(rows[0] ?? null)
-    } catch {
-      if (live.current) setMe(null)
+      if (!live.current) return
+      /* Genuinely absent: a moderator removed them, and the account in
+         auth.users survives that. This is the only path that may say so. */
+      setMe(rows[0] ?? null)
+    } catch (e) {
+      if (!live.current) return
+      /* NOT null. `null` is an answer — "there is no profile behind this
+         account" — and we did not get an answer, we failed to ask. Saying
+         the one when you mean the other is how a friend with a content
+         blocker was told his account had been deleted, on a page that
+         also said the wall was not answering: two messages, both from a
+         catch, both describing a network that never carried the question.
+         `undefined` is the honest state, and the banner says the rest. */
+      setMe(undefined)
+      setTrouble(why(e))
     }
   }, [bearer])
 

@@ -1705,11 +1705,16 @@ export default function Wall() {
       {/* Signed in, and one of four things is true. Waiting is the new
           one; the other three were already here and are spelled out
           because a blank page is the worst of the four to meet. */}
-      {wall.signedIn && wall.me === undefined && <p className="quiet">signing in…</p>}
+      {/* `!wall.trouble`, because "signing in…" and "we could not ask" are
+          different things and only one of them is worth waiting through. */}
+      {wall.signedIn && wall.me === undefined && !wall.trouble && (
+        <p className="quiet">signing in…</p>
+      )}
       {wall.signedIn && wall.me === null && (
         <p className="quiet">
-          there is no profile behind this account any more.{' '}
+          this account is not on flutterer.{' '}
           <button type="button" className="tiny" onClick={wall.leave}>sign out</button>
+          {' '}and join again, or ask ivan.
         </p>
       )}
       {wall.waiting && wall.me && <Waiting me={wall.me} wall={wall} />}
