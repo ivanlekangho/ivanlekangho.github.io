@@ -1020,3 +1020,89 @@ create view wall_folk with (security_invoker = on) as
   from wall_people p;
 
 grant select on wall_folk to authenticated;
+
+-- ============================================================
+-- a picture cannot get into a token, whatever the page does
+-- ============================================================
+
+-- WHY THIS IS HERE AND NOT ONLY IN THE PAGE. The page used to send the
+-- avatar as signup metadata, Supabase puts the whole of a user's metadata
+-- inside every access token it mints, and so the picture rode in the
+-- Authorization header of every request that account ever made. At 99KB
+-- no proxy will carry it: every request died before leaving the browser.
+-- An account could be bricked at the moment it was created, for ever, on
+-- every device.
+--
+-- The page was fixed. It was not enough, and the proof is in the dates: a
+-- friend signed up five minutes after the fix deployed, from a cached
+-- copy of the old page — GitHub Pages serves the entry document with
+-- max-age=600 — and bricked a second account exactly the same way.
+--
+-- So the rule moves to where the rest of this file's rules are. A stale
+-- tab, a hand-made request and a future mistake in the page all meet the
+-- same answer now, which is the whole argument for putting authority in
+-- the database rather than in the client that happens to be loaded.
+
+create or replace function wall_slim_meta()
+returns trigger language plpgsql security definer set search_path = public, auth as $$
+begin
+  -- Nothing reads these from the metadata any more: the page writes the
+  -- picture and the bio to the profile ROW in its own request, and the
+  -- trigger below creates that row from the names alone. Removing them
+  -- here costs nothing and is the only place that cannot be bypassed.
+  new.raw_user_meta_data := coalesce(new.raw_user_meta_data, '{}'::jsonb)
+                            - 'avatar' - 'bio';
+  return new;
+end $$;
+
+-- BEFORE, and on update as well as insert. Insert is where a signup puts
+-- it; update is `PUT /auth/v1/user`, which is how a page could put it
+-- back afterwards.
+drop trigger if exists wall_before_signup on auth.users;
+create trigger wall_before_signup
+  before insert or update on auth.users
+  for each row execute function wall_slim_meta();
+
+-- The one-time repair, which also un-bricks the accounts this already
+-- happened to. Their tokens are too big to send, so they cannot fix
+-- themselves from the page — but nothing stops the database fixing them,
+-- and the next token each one is issued will be a normal size.
+update auth.users
+   set raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb) - 'avatar' - 'bio'
+ where raw_user_meta_data ?| array['avatar', 'bio'];
+
+-- The trigger no longer has an avatar or a bio to read, and saying so
+-- here is better than leaving two coalesce calls that can only ever
+-- produce ''. The names still come through the metadata because the row
+-- has to be made inside the signup transaction: a name collision must
+-- abort the signup itself, or it leaves an account with no profile.
+create or replace function wall_new_person()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  name text := nullif(trim(coalesce(new.raw_user_meta_data->>'username', '')), '');
+begin
+  insert into wall_people (id, username, display)
+  values (
+    new.id,
+    coalesce(name, 'someone'),
+    coalesce(nullif(trim(coalesce(new.raw_user_meta_data->>'display', '')), ''), name, 'someone')
+  );
+  return new;
+end $$;
+
+-- ------------------------------------------------- and a ceiling on the row
+
+-- The row was never what bricked an account — a long string in a response
+-- body is merely wasteful — but wall_feed carries the author's avatar on
+-- every floot, so a 117KB picture is 117KB times the timeline. The page
+-- aims at 24,000 characters; this is the line it must not cross, with
+-- room between the two so an ordinary picture never argues with it.
+--
+-- Oversized ones are cleared rather than rejected: the constraint cannot
+-- be added while a row breaks it, and the person can upload the same
+-- photo again now that the page shrinks it properly.
+update wall_people set avatar = '' where char_length(avatar) > 40000;
+
+alter table wall_people drop constraint if exists wall_people_avatar_small;
+alter table wall_people add constraint wall_people_avatar_small
+  check (char_length(avatar) <= 40000);

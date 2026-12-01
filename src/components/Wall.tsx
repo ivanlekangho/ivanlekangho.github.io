@@ -26,6 +26,7 @@ function plainly(e: unknown) {
   if (/one_refloot/i.test(why)) return 'you already reflooted that'
   if (/display_fold|display_key/i.test(why)) return 'someone already goes by that'
   if (/username_fold|username_key/i.test(why)) return 'that name is taken'
+  if (/avatar_small/i.test(why)) return 'that picture is too big — pick a smaller one'
   if (/duplicate key/i.test(why)) return 'that already exists'
   if (/invalid login/i.test(why)) return 'wrong name or password'
   if (/not confirmed/i.test(why)) return 'check your email and click the link first'
@@ -301,9 +302,14 @@ function Door({ wall }: { wall: Wall }) {
     } catch (err) { setSaid(plainly(err)) } finally { setBusy(false) }
   }
 
+  /* shrink() throws on a picture it cannot get under the size ceiling,
+     and that has to be said out loud: an await with nowhere to land is an
+     unhandled rejection and a file input that silently did nothing. */
   const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
-    if (file) setAvatar(await shrink(file))
+    if (!file) return
+    setSaid(null)
+    try { setAvatar(await shrink(file)) } catch (err) { setSaid(plainly(err)) }
   }
 
   return (
@@ -502,7 +508,9 @@ function Edit({ me, wall }: { me: Person; wall: Wall }) {
 
   const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
-    if (file) setAvatar(await shrink(file))
+    if (!file) return
+    setSaid(null)
+    try { setAvatar(await shrink(file)) } catch (err) { setSaid(plainly(err)) }
   }
 
   return (
