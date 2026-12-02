@@ -123,7 +123,11 @@ function Edited({ wall, kind, id, by, at, who, when, now }: {
       by: h.display ?? 'somebody',
       at: h.at,
       text: i + 1 < was.length ? was[i + 1].was : now,
-      label: i + 1 < was.length ? 'then' : 'now',
+      /* Only the two ends are named. The versions in between used to say
+         `then`, which was a word doing no work — their place in the chain
+         is already given by the order and by the name and date on the
+         line, and three of them in a row read as a stutter. */
+      label: i + 1 < was.length ? '' : 'now',
     })),
   ]
 
@@ -149,7 +153,7 @@ function Edited({ wall, kind, id, by, at, who, when, now }: {
           {chain.map((v) => (
             <li key={v.key} className={v.label === 'now' ? 'was-latest' : undefined}>
               <span className="was-when">
-                <span className="was-label">{v.label}</span>
+                {v.label && <span className="was-label">{v.label}</span>}
                 {v.by} · {stamp(v.at)}
               </span>
               <span className="was-text">
