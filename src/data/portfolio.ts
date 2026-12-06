@@ -569,12 +569,12 @@ export const WORKS: Work[] = [
     title: 'Spring Rain',
     kind: 'Performance',
     when: '2024',
-    note: 'Ēriks Ešenvalds. Performed by the New Zealand Secondary Students’ Choir at the international competition in Hangzhou.',
+    note: 'Ēriks Ešenvalds. Performed at the international competition in Hangzhou.',
     media: {
       kind: 'video',
       youtube: '6qzVy9iAPMw',
       label: 'Spring Rain in Hangzhou',
-      caption: 'Soloists: Ivan Ho and Lotosina Tavui.',
+      caption: 'NZ Secondary Students’ Choir. Soloists: Ivan Ho and Lotosina Tavui.',
     },
   },
   {
