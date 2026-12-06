@@ -287,6 +287,17 @@ export const ITEMS: Item[] = [
        named, like the other third parties on this site. */
     line: 'Safety infrastructure for Uzbek, a language 34 million people speak and almost no safety benchmark covers.',
     stack: ['UI/UX', 'AI safety'],
+    /* The thing itself, since the thing itself is the contribution: the
+       bullet below says he designed the site's UI and UX, and a reader
+       who wants to judge that should be able to go and look rather than
+       take the sentence's word for it. Checked before linking — the demo
+       names nobody, so it carries none of the project's people onto a
+       page that has been careful not to name them. */
+    docs: [{
+      kind: 'link',
+      label: 'Demo site',
+      href: 'https://ivanlekangho.github.io/uzbeksafety-demo/',
+    }],
     bullets: [
       'Project assistant on an effort to build the AI safety infrastructure Uzbek does not have: a taxonomy of harms, a benchmark, and a detection tool that can sit in front of a model as a safety layer.',
       'Large language models are measurably less safe in low-resource languages, and the usual workaround of machine-translating an English benchmark loses the cultural and contextual nuance that decides whether something is harmful in the first place.',
