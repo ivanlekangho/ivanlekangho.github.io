@@ -46,10 +46,13 @@ type Player = {
 export type Seekable = { seek: (t: number) => void }
 
 export default function Youtube({
-  id, label, handle, onTime,
+  id, label, handle, onTime, portrait,
 }: {
   id: string
   label: string
+  /** Filmed upright. The frame takes 9:16 instead of 16:9 — a hosted film
+   *  reports no size of its own, so it has to be told. */
+  portrait?: boolean
   /** Handed in when something outside needs to seek this — the programme
    *  list, which jumps to a movement. */
   handle?: React.MutableRefObject<Seekable | null>
@@ -118,7 +121,7 @@ export default function Youtube({
   }, [id, handle])
 
   return (
-    <div className="reel-frame">
+    <div className={portrait ? 'reel-frame is-portrait' : 'reel-frame'}>
       <div ref={host} className="reel-yt" title={label} />
     </div>
   )

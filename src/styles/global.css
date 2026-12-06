@@ -860,7 +860,7 @@ pre {
 .chips li {
   font-family: var(--font-label); font-weight: var(--label-weight);
   font-size: 0.72rem; letter-spacing: 0.06em; white-space: nowrap;
-  border: 1px solid var(--rule); color: var(--ink-3);
+  border: 1px solid var(--rule); color: var(--ink-2);
   background: color-mix(in srgb, var(--ink) 4%, transparent);
   padding: 3px 9px; line-height: 1.45;
   transition: border-color var(--dur-ui) var(--ease), color var(--dur-ui) var(--ease),
@@ -1188,26 +1188,9 @@ a.att:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
    `min-height: 100svh; scroll-snap-align: start` that ever matched again
    would put phantom snap positions in a page whose snapping is now the
    business of one marker element. */
-.edu-org {
-  margin: 0 0 var(--space-1);
-  font-family: var(--font-display); font-weight: 600;
-  font-size: var(--step-3); letter-spacing: -0.028em; line-height: 1.05;
-  color: var(--ink); text-transform: none;
-}
 .edu-deg { margin: 0; font-size: var(--step-0); color: var(--ink-2); }
-.edu-when {
-  margin: 0 0 var(--space-4);
-  font-family: var(--font-label); font-size: var(--step--1);
-  letter-spacing: var(--label-tracking); text-transform: uppercase; color: var(--ink-3);
-}
-.edu .chips { margin-bottom: var(--space-5); }
-/* Twelve prizes was the single reason this panel ran past its screen. Two
-   columns did not help — halving the width made every row wrap and the
-   list came out the same height — so the rows get tighter instead. They
-   are one line each and were being set with reading leading. */
-.edu-honours .index-row { padding-block: 7px; }
-.edu-honours .index-main { font-size: var(--step--1); font-weight: 500; }
-.edu-honours .index-sub { font-size: 0.76rem; line-height: 1.4; }
+/* `.edu-org`, `.edu-when` and `.edu .chips` went with the arrangement
+   before the chapters and nothing rendered them any more. */
 
 /* A frame for something that is not here yet — a photograph, or the figures
    from a paper. Drawn at the size the real thing will occupy, so the layout
@@ -1734,6 +1717,19 @@ a.att:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 
 /* ---- the photograph ------------------------------------------------ */
 .work-photo { margin: 0; }
+/* A photograph with the transport for its own recording locked to its
+   bottom edge — one object rather than a bar and a picture that happen to
+   be near each other. The seam is closed from both sides: the picture
+   gives up its bottom border and its bottom corners, the bar gives up its
+   top corners, and the grid between them has no gap to leave a hairline
+   of paper showing through. */
+.work-sleeve { display: grid; gap: 0; max-width: 44rem; }
+.work-sleeve .work-photo img {
+  border-bottom: 0;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+.work-sleeve .player { border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+.work-sleeve .work-photo figcaption { display: none; }
 .work-photo img {
   /* `width`/`height` attributes reserve the box; these keep it fluid. */
   display: block; width: 100%; height: auto;
@@ -2163,7 +2159,10 @@ a.att:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .media-caption {
   margin: var(--space-2) 0 0; width: 100%;
   font-family: var(--font-label); font-size: var(--step--1);
-  letter-spacing: 0.03em; color: var(--ink-3); line-height: 1.45;
+  /* --ink-2. The caption is the only place the ensemble and the occasion
+     are named; at 2.9:1 it was the quietest text on a page it carries
+     real information for. */
+  letter-spacing: 0.03em; color: var(--ink-2); line-height: 1.45;
 }
 
 /* The stock disclosure that stood here is gone: it told a reader the
@@ -2369,27 +2368,51 @@ html[data-push='up'] { --lean: calc(var(--push, 0) * 9px); }
    the rail goes back to being what it is best at: a quiet indicator that
    says where you are, and will take you anywhere if you reach for it.
    ------------------------------------------------------------------- */
+/* It is the only position indicator left. The document scroll is locked
+   (lib/sectionSnap sets overflow:hidden on the root to stop every other
+   way of moving the page), which takes the scrollbar with it, so nothing
+   else on screen says how long a page is or where in it you are. Pressed
+   against the left edge at 10px with its labels behind a hover, the rail
+   could not do that job: a reader could not tell whether Work was two
+   screens or ten.
+
+   So: in from the edge, into a gutter the chapters now leave for it; a
+   row-sized target rather than an 11px dot; and the current section named
+   on the page instead of on hover. The other labels still wait for a
+   hover — naming all of them at once is the panel this was before, and
+   that read as a menu rather than as a position. */
 .rail-dots {
   position: fixed; left: 0; top: 50%; transform: translateY(-50%);
-  z-index: 60; padding-left: clamp(0.4rem, 1.4vw, 1rem);
+  z-index: 60; padding-left: clamp(0.9rem, 1.6vw, 1.5rem);
+  /* It reports on the page; it is not a way of covering it up. Only the
+     buttons take the pointer. */
+  pointer-events: none;
 }
 .rail-dots ul {
   list-style: none; margin: 0; padding: 0;
-  display: grid; gap: 1.15rem;
+  display: grid; gap: 0;
   /* A track behind the dots, so the rail reads as one object with
      positions on it rather than as three unrelated marks. */
   position: relative;
 }
 .rail-dots ul::before {
   content: ''; position: absolute; z-index: -1;
-  /* Centred on the dots: the button's own 0.35rem padding plus half an
-     11px mark. */
-  left: calc(0.35rem + 5.5px); top: 0.5rem; bottom: 0.5rem; width: 1px;
+  /* Centred on the dots: the button's own 0.55rem padding plus half an
+     11px mark. Ends on the first and last dot's centre — half a row. */
+  left: calc(0.55rem + 5px); top: 1.15rem; bottom: 1.15rem; width: 1px;
   background: color-mix(in srgb, var(--ink-3) 45%, transparent);
 }
+/* WCAG 2.2 asks for 24x24. The mark stays 11px because a bigger dot is a
+   worse mark; the BUTTON grows instead, to a 37px row that spans the
+   rail, so what a reader aims at is the line and not the circle. The gap
+   between dots is the rows touching, not space between them: there is no
+   dead strip left to miss through. */
 .dot {
-  display: flex; align-items: center; gap: 0.6rem;
-  padding: 0.35rem; border: 0; background: none; cursor: pointer;
+  display: flex; align-items: center; gap: 0.55rem;
+  min-height: 2.3rem; width: 100%; text-align: left;
+  padding: 0 0.55rem; border: 0; background: none; cursor: pointer;
+  pointer-events: auto;
+  border-radius: var(--radius-lg);
 }
 .dot-mark {
   width: 11px; height: 11px; flex: none;
@@ -2399,26 +2422,47 @@ html[data-push='up'] { --lean: calc(var(--push, 0) * 9px); }
               border-color 220ms var(--ease-out),
               transform 220ms var(--ease-out);
 }
-.dot.is-here .dot-label { color: var(--accent-deep); }
 .dot.is-here .dot-mark {
   background: var(--accent); border-color: var(--accent); transform: scale(1.5);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
 }
+/* --ink-2, not --ink-3: this is the one piece of text on the page a
+   reader consults to find out where they are, and the grey it was set in
+   does not clear 4.5:1 on either paper. */
 .dot-label {
-  font-family: var(--font-label); font-weight: 500;
-  font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase;
-  color: var(--ink); white-space: nowrap;
-  padding: 0.25rem 0.5rem; border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--hero-paper) 92%, transparent);
-  opacity: 0; transform: translateX(-0.3rem); pointer-events: none;
-  transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out);
+  font-family: var(--font-label); font-weight: var(--label-weight);
+  font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--ink-2); white-space: nowrap;
+  max-width: 8.5rem; overflow: hidden; text-overflow: ellipsis;
+  opacity: 0; transform: translateX(-0.25rem);
+  transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out),
+              color 200ms var(--ease-out);
+}
+/* Permanently. A position indicator whose position has to be hovered for
+   is not an indicator. */
+.dot.is-here .dot-label {
+  opacity: 1; transform: none;
+  color: var(--accent-deep); font-weight: 600;
 }
 .dot:hover .dot-label, .dot:focus-visible .dot-label { opacity: 1; transform: none; }
 .dot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .dot:hover .dot-mark { border-color: var(--accent); }
 
+/* The gutter the rail lives in.
+
+   A named section is wider than a dot, and the chapters' own text starts
+   at --gutter from the edge — 64px at every width the rail is shown at,
+   which the label would run straight into. So where the rail is shown,
+   the chapter's text starts clear of it. The right edge does not move:
+   the left gutter is wider than the right on these pages because there
+   is something in it. */
+@media (min-width: 48rem) {
+  .chapter-scroll > .shell { padding-left: clamp(10.5rem, 4rem + 8vw, 12.5rem); }
+}
+
 /* On a phone the rail would sit on top of the text. The chapters still
-   snap; they just lose the dots. */
+   snap; they just lose the dots — which leaves a phone with no position
+   indicator at all, since the lock has taken the scrollbar too. */
 @media (max-width: 48rem) { .rail-dots { display: none; } }
 
 /* ---- next and previous, on the page --------------------------------
@@ -2549,7 +2593,7 @@ html[data-push='up'] .page-step-up .page-step-ring circle { opacity: 1; }
    second is a different kind of fact from the first and was riding on the
    end of it behind an em dash, which read as one long qualifier. */
 .chapter .edu-deg {
-  margin: 0 0 var(--space-5); color: var(--ink-2); font-size: var(--step-0);
+  margin: 0 0 var(--space-4); color: var(--ink-2); font-size: var(--step-0);
 }
 .chapter .edu-deg > span {
   display: block; margin-top: 0.25em;
@@ -2558,20 +2602,89 @@ html[data-push='up'] .page-step-up .page-step-ring circle { opacity: 1; }
   text-transform: uppercase; color: var(--ink-3);
 }
 
-/* The tile's name, where the number used to be, so it is set at the
-   number's size — but in ink, not the number's red. Four red words across a
-   row of tiles read as four warnings; the red on this page belongs to the
-   eyebrow and to the figures that have earned it. */
-.edu-tile-name {
-  margin: var(--space-2) 0 0;
-  font-size: var(--step-3); font-weight: 300; line-height: 1.05;
-  letter-spacing: -0.03em; color: var(--ink);
+/* ---- the record, set out ------------------------------------------
+   These were four tiles with READ MORE on them, opening sheets. The
+   lists are short enough to show, so they are shown. What is left is
+   the arrangement, and one rule for all of it: every block is a label
+   and a list, the labels are identical, and both lists are the same
+   list.
+   ------------------------------------------------------------------ */
+.edu-panels { display: grid; gap: var(--space-5); }
+/* Two short lists, side by side, where there is room for two. Below
+   that they stack, in source order. */
+@media (min-width: 60rem) {
+  .edu-panels-split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    column-gap: var(--space-7);
+  }
+}
+/* One label face for Coursework, Leadership and Awards — the same label
+   face the rest of the site uses for an eyebrow, one step quieter than
+   the heading above it. --ink-2, not the --ink-3 these sat in: a 2.9:1
+   grey is not a heading, it is a watermark. The rule under it is what
+   makes the block a block without a box round it. */
+.edu-panel-name {
+  margin: 0 0 var(--space-2); padding-bottom: 6px;
+  font-family: var(--font-label); font-weight: var(--label-weight);
+  font-size: var(--step--1); letter-spacing: var(--label-tracking);
+  text-transform: uppercase; color: var(--ink-2);
+  border-bottom: 1px solid var(--rule);
+}
+/* The last list on a panel does not need the space under it that a list
+   in running text does. */
+.edu-panel > .index:last-child, .edu-panel > .chips:last-child { margin-bottom: 0; }
+
+/* Both lists in ink. The roles were red and the prizes were ink, which
+   made two lists of the same kind of fact on one page look like two
+   different kinds — and four red offices next to twelve black prizes
+   read as a warning rather than as a record. The red on this page
+   belongs to the eyebrow and to the rail's current section. */
+.edu-roles .index-main { color: var(--ink); }
+
+/* One row shape for both lists.
+
+   `.index` is a full-width contents list: three columns, the middle one
+   taking what is left. In a panel half a screen wide that middle column
+   came out about 60px and set "Musical Director for Stanford's oldest
+   all-gender, all-genre a cappella group" one word per line. In a panel
+   the name and its line stack, and the only thing that keeps a column of
+   its own is the year, which is the one field a reader scans down. */
+.edu-panel .index-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-5); row-gap: 2px;
+  align-items: baseline;
+}
+.edu-panel .index-row { padding-block: 9px; }
+.edu-panel .index-main { grid-column: 1; }
+.edu-panel .index-sub { grid-column: 1; }
+.edu-panel .index-meta { grid-column: 2; grid-row: 1; text-align: right; white-space: nowrap; }
+
+/* Three offices across the top rather than down the left.
+
+   Stacked, the three roles were 250px of a 764px screen and pushed the
+   twelve prizes off the bottom of it. They are one line each; across,
+   the whole office is 110px and the prizes fit under it. Only in the
+   full-width panel — in Stanford's half-width column two clubs across
+   would be two narrow strips. */
+@media (min-width: 60rem) {
+  .edu-roles-across {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: var(--space-5);
+  }
+  .edu-roles-across .index-row:last-child { border-bottom: 0; }
 }
 
-/* A role's title carries the red inside the sheet, so the list reads as a
-   set of offices with their remit under each rather than as two columns of
-   equal grey. */
-.edu-roles .index-main { color: var(--accent); }
+/* Twelve prizes on one screen. They are one line each and were set with
+   reading leading; tightened, and run in two columns under the offices,
+   they fit without the chapter having to scroll. */
+.edu-honours .index-row { padding-block: 5px; row-gap: 0; }
+.edu-honours .index-main { font-size: var(--step--1); font-weight: 500; line-height: 1.3; }
+.edu-honours .index-sub { font-size: 0.76rem; line-height: 1.35; }
+.edu-honours .index-meta { line-height: 1.3; }
+@media (min-width: 60rem) {
+  .edu-honours { columns: 2; column-gap: var(--space-7); }
+  .edu-honours .index-row { break-inside: avoid; }
+}
 /* The recording that is not here yet. A real control with a real answer,
    sitting under the score it belongs to — a disabled button would say
    nothing about whether anything is coming. */
@@ -2845,6 +2958,10 @@ html[data-push='up'] .page-step-up .page-step-ring circle { opacity: 1; }
   border: 1px solid var(--rule);
 }
 .reel-frame iframe, .reel-yt { display: block; width: 100%; height: 100%; border: 0; }
+/* Shot on a phone held upright. Narrower as well as taller: a 9:16 frame
+   at the landscape width would be most of a screen tall on its own and
+   would push everything beside it off the bottom of the chapter. */
+.reel-frame.is-portrait { aspect-ratio: 9 / 16; max-width: min(18rem, 60%); }
 
 /* ============================================================
    The back door — the word, and the room behind it

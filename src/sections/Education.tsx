@@ -1,7 +1,5 @@
-import { useState } from 'react'
 import Chapters, { type Chapter } from '../components/Chapters'
 import Chips from '../components/Chips'
-import Sheet from '../components/Sheet'
 import Todo from '../components/Todo'
 
 /**
@@ -17,43 +15,20 @@ import Todo from '../components/Todo'
  * The clubs sit with the institution rather than in a leadership list,
  * because that is what they are: things run inside a school.
  *
- * Tiles, like Work/Impact, rather than the accordion this used first. Two
- * patterns for the same job — a thing you click to see more of — is one
- * pattern more than a reader should have to learn on one site, and the
- * tiles came first.
- */
-
-/**
- * A tile with a number on it and a sheet behind it.
+ * The content is ON the page, not behind a click. It was four tiles —
+ * Coursework, Leadership, Leadership, Awards — each a box with a name and
+ * READ MORE in it, opening a sheet. Measured at 1280×820 that left two
+ * thirds of both screens empty while every fact on the page sat behind a
+ * click, and the four tiles were indistinguishable from each other: the
+ * only thing a reader could see was that there was something they had not
+ * been shown. A list of eight courses and a list of three offices are not
+ * big enough to need hiding. They are set out instead, under a label each,
+ * and the whole section is readable without pressing anything.
  *
- * Deliberately not WorkGrid: that is built around a portfolio Item, and
- * forcing a coursework list and a prize table into that shape to borrow a
- * grid would be the data bending to the component. This borrows the card's
- * own class instead, so they look like the tiles they are meant to look
- * like, and keeps its own content.
+ * What a tile is still for, elsewhere on this site, is a piece of work
+ * with a number on its face and a case study behind it. That is a
+ * different thing from a list, and Work/Impact keeps it.
  */
-function Tile({ title, children }: { title: string; children: React.ReactNode }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      <button type="button" className="card card-min" onClick={() => setOpen(true)}>
-        {/* No count. "8 courses" and "2 roles" were the loudest thing on
-            these tiles and the least worth reading — a tally of a list is
-            not a finding, and next to Work/Impact's 95% and 60k it borrowed
-            a form built for numbers that mean something. The name of the
-            thing takes the size and the red instead. */}
-        <h4 className="card-title edu-tile-name">{title}</h4>
-        <span className="card-foot"><span className="card-more">Read more</span></span>
-      </button>
-      {open && (
-        <Sheet onClose={() => setOpen(false)} label={title}>
-          <h2 className="sheet-title">{title}</h2>
-          {children}
-        </Sheet>
-      )}
-    </>
-  )
-}
 
 const COURSEWORK = [
   'Data structures & algorithms', 'Advanced algorithms', 'Computer security',
@@ -102,6 +77,29 @@ const STANFORD_CLUBS = [
   { org: 'Phi Kappa Psi', role: 'Deputy Chair, Risk Management and Violence Intervention & Prevention', when: 'Sep 2026 – present' },
 ]
 
+/**
+ * One labelled block of the record.
+ *
+ * The label is set the same way everywhere on this page — the label face,
+ * uppercase, at the smallest step, in --ink-2 — so Coursework, Leadership
+ * and Awards read as four of the same thing rather than as four designs.
+ * It is an h3 because that is what it is: the institution is the h2 above
+ * it.
+ */
+function Panel({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="edu-panel">
+      <h3 className="edu-panel-name">{title}</h3>
+      {children}
+    </section>
+  )
+}
+
+/**
+ * The shared index row. Both lists use it, both in --ink: the roles were
+ * set in red and the prizes in ink, which made two lists on one page look
+ * like two kinds of fact when they are the same kind.
+ */
 function Rows({ items, className }: {
   items: { org?: string; what?: string; role?: string; where?: string; when: string }[]
   className?: string
@@ -133,13 +131,15 @@ export default function Education() {
             <span>Graduation: June 2028</span>
           </p>
 
-          <div className="cards cards-tight" data-reveal>
-            <Tile title="Coursework">
+          {/* Eight courses and two clubs: two short columns, side by side,
+              and the screen is full without either being cropped. */}
+          <div className="edu-panels edu-panels-split" data-reveal>
+            <Panel title="Coursework">
               <Chips items={COURSEWORK} label="Coursework" />
-            </Tile>
-            <Tile title="Leadership">
+            </Panel>
+            <Panel title="Leadership">
               <Rows items={STANFORD_CLUBS} className="edu-roles" />
-            </Tile>
+            </Panel>
           </div>
         </>
       ),
@@ -156,13 +156,19 @@ export default function Education() {
             <span>7A* and 1A at Cambridge International A-Level</span>
           </p>
 
-          <div className="cards cards-tight" data-reveal>
-            <Tile title="Leadership">
-              <Rows items={KINGS_ROLES} className="edu-roles" />
-            </Tile>
-            <Tile title="Awards">
+          {/* Stacked rather than side by side. Twelve prizes next to three
+              offices would leave the prize column a third of the width,
+              and these titles wrap badly under about 24rem — the roles go
+              across the top at full width and the prizes run underneath in
+              two columns, which is the arrangement that fits twelve rows
+              on one screen. */}
+          <div className="edu-panels" data-reveal>
+            <Panel title="Leadership">
+              <Rows items={KINGS_ROLES} className="edu-roles edu-roles-across" />
+            </Panel>
+            <Panel title="Awards">
               <Rows items={KINGS_HONOURS} className="edu-honours" />
-            </Tile>
+            </Panel>
           </div>
         </>
       ),

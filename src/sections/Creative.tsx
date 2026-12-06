@@ -155,6 +155,17 @@ function Stage({ work }: { work: Work }) {
     void m.play().catch(() => {})
   }
 
+  /* The photograph and the bar that plays the piece in it are one object
+     when the photograph is the recording's own face: Introduction and
+     Rondo is an audio file with a picture of the quintet that played it,
+     and the bar sitting ABOVE that picture read as a bar belonging to
+     nothing, with a photograph loose underneath. Abendlied is the other
+     case and must not be caught by this — it has a film of itself, and
+     its photograph is a second document that belongs after the film, not
+     a face for it. So: a photograph moves up and the bar locks to its
+     bottom edge only where there is a self-hosted recording and no film.*/
+  const sleeve = !!work.photo && !!work.media?.src && !work.media?.youtube
+
   return (
     <article className="work" data-reveal>
       <header className="work-head">
@@ -175,18 +186,33 @@ function Stage({ work }: { work: Work }) {
 
           {work.media?.youtube && (
             <Youtube id={work.media.youtube} label={work.media.label}
-              handle={film} onTime={setNow} />
+              portrait={work.media.portrait} handle={film} onTime={setNow} />
           )}
           {work.media?.src && (
-            <Player
-              src={work.media.src}
-              kind={work.media.kind}
-              film={work.media.film}
-              end={work.media.end}
-              label={work.media.label}
-              mediaRef={media}
-              onTime={setNow}
-            />
+            sleeve && work.photo ? (
+              <div className="work-sleeve">
+                <Still photo={work.photo} />
+                <Player
+                  src={work.media.src}
+                  kind={work.media.kind}
+                  film={work.media.film}
+                  end={work.media.end}
+                  label={work.media.label}
+                  mediaRef={media}
+                  onTime={setNow}
+                />
+              </div>
+            ) : (
+              <Player
+                src={work.media.src}
+                kind={work.media.kind}
+                film={work.media.film}
+                end={work.media.end}
+                label={work.media.label}
+                mediaRef={media}
+                onTime={setNow}
+              />
+            )
           )}
           {work.media?.caption && (
             <p className="media-caption">{work.media.caption}</p>
@@ -197,7 +223,7 @@ function Stage({ work }: { work: Work }) {
               one as the other's poster changes the frame's shape the moment
               the metadata lands. It sits under the transport instead, where
               it is a second document rather than a stand-in for the first. */}
-          {work.photo && <Still photo={work.photo} />}
+          {work.photo && !sleeve && <Still photo={work.photo} />}
         </div>
 
         <div className="work-aside">

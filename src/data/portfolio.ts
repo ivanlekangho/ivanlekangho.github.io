@@ -373,6 +373,15 @@ export type Media = {
   /** A line under the transport — who is playing, where a still photograph
    *  would have had a figcaption. */
   caption?: string
+  /**
+   * Filmed upright.
+   *
+   * A hosted film has no intrinsic size to read, so the frame has to be
+   * told. Everything here was landscape until a reel shot on a phone
+   * arrived, and in the 16:9 frame that is a black box with a sliver of
+   * picture in the middle of it.
+   */
+  portrait?: boolean
 }
 
 export type Work = {
@@ -474,10 +483,12 @@ export const WORKS: Work[] = [
   },
   {
     id: 'latin-america',
-    title: 'A Journey Through Latin America',
+    title: 'A Journey Through Latin America — A Saxophone Recital',
     kind: 'Performance',
     when: '2024',
-    note: 'An alto saxophone recital laid out as a single route rather than a set of pieces: Brazil by way of France, an Argentine tango étude, then Havana and the Caribbean. The research report has the rest.',
+    /* No note. The title says what it is and the programme below says
+       what is in it; the paragraph between them was describing a route a
+       reader can read off the programme itself. */
     programme: [
       {
         work: 'Scaramouche, Op. 165c',
@@ -512,11 +523,85 @@ export const WORKS: Work[] = [
       kind: 'video',
       youtube: 'cFW4_g_HcfQ',
       label: 'The recital',
+      caption: 'Ivan Ho (alto saxophone).',
     },
     docs: [
       { kind: 'score', label: 'Scores', href: '/scores/journey-through-latin-america.pdf' },
       { kind: 'report', label: 'Research report', href: '/papers/journey-through-latin-america.pdf' },
     ],
+  },
+  /* Four films after the recital, in Ivan's order, which is his and not
+     chronological: 2025, 2024, 2026, 2024.
+
+     Each carries the same two lines. The NOTE is the composer and the
+     piece — and the ensemble, where there is one with a name. The
+     CAPTION is the people. Keeping those two jobs apart is why these
+     read as one set rather than as five paragraphs written on five
+     different days.
+
+     None has a score beside it and none should: the Ešenvalds is in
+     copyright and the Milhaud Suite is Salabert's, 1937. The recording
+     is what Ivan has the right to show, so the recording is all that is
+     here.
+
+     Co-performers are named because he asked for them by name, one
+     performance at a time. Nobody's name goes up here without him
+     putting it there. */
+  /* Filmed upright on a phone, so it asks for a portrait frame: in the
+     16:9 box the others use it would have been a letterbox with a strip
+     of picture down the middle of it. */
+  {
+    id: 'o-holy-night',
+    title: 'O Holy Night',
+    kind: 'Performance',
+    when: '2025',
+    note: 'Adolphe Adam’s Cantique de Noël, 1847.',
+    media: {
+      kind: 'video',
+      youtube: 'Qx59kx1zje8',
+      label: 'O Holy Night',
+      caption: 'Ivan Ho (voice).',
+      portrait: true,
+    },
+  },
+  {
+    id: 'spring-rain',
+    title: 'Spring Rain',
+    kind: 'Performance',
+    when: '2024',
+    note: 'Ēriks Ešenvalds. Performed by the New Zealand Secondary Students’ Choir at the international competition in Hangzhou.',
+    media: {
+      kind: 'video',
+      youtube: '6qzVy9iAPMw',
+      label: 'Spring Rain in Hangzhou',
+      caption: 'Soloists: Ivan Ho and Lotosina Tavui.',
+    },
+  },
+  {
+    id: 'erlkonig',
+    title: 'Der Erlkönig',
+    kind: 'Performance',
+    when: '2026',
+    note: 'Franz Schubert, D. 328.',
+    media: {
+      kind: 'video',
+      youtube: 'xxFokhtsHOA',
+      label: 'Der Erlkönig',
+      caption: 'Ivan Ho (voice), Zach Guo (piano).',
+    },
+  },
+  {
+    id: 'milhaud-suite',
+    title: 'Suite for Violin, Clarinet and Piano, Op. 157b',
+    kind: 'Performance',
+    when: '2024',
+    note: 'Darius Milhaud. Movement I, Ouverture. Performed by Triple Threat.',
+    media: {
+      kind: 'video',
+      youtube: 'gBPtD_ZYOvE',
+      label: 'Ouverture, from Milhaud’s Suite, Op. 157b',
+      caption: 'Ivan Ho (violin), Melanie Wang (piano), Henry Wang (clarinet).',
+    },
   },
 ]
 
@@ -606,7 +691,7 @@ export const KINGS_MUSIC: Item[] = [
     line: 'Section leader of the second violins, and a trio with a clarinet in it.',
     bullets: [
       'Section leader of the second violins in the Symphony Orchestra, and in the Chamber Orchestra.',
-      'Milhaud’s Trio, a chamber group for violin, clarinet and piano.',
+      'Triple Threat, a trio for violin, clarinet and piano.',
     ],
   },
 ]
