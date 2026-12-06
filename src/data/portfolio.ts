@@ -231,50 +231,6 @@ export const ITEMS: Item[] = [
     ],
   },
   {
-    id: 'uyghur',
-    group: 'society',
-    title: 'The digital machinery of Uyghur oppression',
-    fullTitle: 'Mandarin, Monitors, and Marginalization: The Digital Machinery of Uyghur Oppression',
-    kind: 'Paper',
-    line: 'State media, platform design and language policy, read as one machine.',
-    stack: ['Discourse analysis', 'Language policy'],
-    /* Embedded, not buttoned. This tile is a paper and nothing else: one
-       line of summary, one bullet, no figure, no repository. Everything
-       below the title was an argument for pressing PAPER, so the paper
-       opens with the tile. */
-    docs: [{ kind: 'report', label: 'Paper', href: '/papers/uyghur-oppression.pdf', inline: true }],
-    bullets: [
-      'How Chinese state media, platform design and language policy combine to push Uyghur linguistic expression out of digital space: three mechanisms usually studied separately, read as one machine.',
-    ],
-  },
-  {
-    id: 'gene-drives',
-    group: 'society',
-    title: 'Gene drives in New Zealand',
-    kind: 'Paper',
-    line: 'Liability once a drive crosses a border, and whether Māori get a decision.',
-    stack: ['Biotechnology policy', 'Law'],
-    docs: [{ kind: 'report', label: 'Paper' }],
-    bullets: [
-      'Gene drives are on the table for predator control in New Zealand, and a drive does not stop at a property line, a trial boundary or a border.',
-      'Two legal gaps follow from that: who is liable once it has crossed one, and whether Māori get a decision rather than a consultation. Neither appears to be reached by the Gene Technology Bill.',
-    ],
-  },
-  {
-    id: 'spog',
-    org: 'Speech and Cognitive Development Lab',
-    group: 'society',
-    title: 'Research Assistant',
-    kind: 'Lab',
-    when: 'Jan 2026 – present',
-    metric: { value: '20%', label: 'faster processing' },
-    line: 'Preprocessing and annotation pipelines for validating speech recognition against real recordings.',
-    stack: ['Python', 'ASR'],
-    bullets: [
-      'Built **IRB-compliant** Python preprocessing and annotation pipelines to accelerate ASR model validation against naturalistic speech recordings, increasing data processing efficiency by **20%**.',
-    ],
-  },
-  {
     id: 'uzbeksafety',
     org: 'Responsible AI for Uzbek Language',
     group: 'society',
@@ -304,6 +260,50 @@ export const ITEMS: Item[] = [
       '**Designed the UI and UX** for the project’s data-collection site, where Uzbek speakers report the scams, abuse and culturally wrong model output they actually receive.',
     ],
     soon: true,
+  },
+  {
+    id: 'gene-drives',
+    group: 'society',
+    title: 'Gene drives in New Zealand',
+    kind: 'Paper',
+    line: 'Liability once a drive crosses a border, and whether Māori get a decision.',
+    stack: ['Biotechnology policy', 'Law'],
+    docs: [{ kind: 'report', label: 'Paper' }],
+    bullets: [
+      'Gene drives are on the table for predator control in New Zealand, and a drive does not stop at a property line, a trial boundary or a border.',
+      'Two legal gaps follow from that: who is liable once it has crossed one, and whether Māori get a decision rather than a consultation. Neither appears to be reached by the Gene Technology Bill.',
+    ],
+  },
+  {
+    id: 'spog',
+    org: 'Speech and Cognitive Development Lab',
+    group: 'society',
+    title: 'Research Assistant',
+    kind: 'Lab',
+    when: 'Jan 2026 – present',
+    metric: { value: '20%', label: 'faster processing' },
+    line: 'Preprocessing and annotation pipelines for validating speech recognition against real recordings.',
+    stack: ['Python', 'ASR'],
+    bullets: [
+      'Built **IRB-compliant** Python preprocessing and annotation pipelines to accelerate ASR model validation against naturalistic speech recordings, increasing data processing efficiency by **20%**.',
+    ],
+  },
+  {
+    id: 'uyghur',
+    group: 'society',
+    title: 'The digital machinery of Uyghur oppression',
+    fullTitle: 'Mandarin, Monitors, and Marginalization: The Digital Machinery of Uyghur Oppression',
+    kind: 'Paper',
+    line: 'State media, platform design and language policy, read as one machine.',
+    stack: ['Discourse analysis', 'Language policy'],
+    /* Embedded, not buttoned. This tile is a paper and nothing else: one
+       line of summary, one bullet, no figure, no repository. Everything
+       below the title was an argument for pressing PAPER, so the paper
+       opens with the tile. */
+    docs: [{ kind: 'report', label: 'Paper', href: '/papers/uyghur-oppression.pdf', inline: true }],
+    bullets: [
+      'How Chinese state media, platform design and language policy combine to push Uyghur linguistic expression out of digital space: three mechanisms usually studied separately, read as one machine.',
+    ],
   },
 
   /* --------------------------------------------- society, continued */
