@@ -586,9 +586,31 @@ export function useSectionSnap(enabled = true) {
       push(Math.min(Math.abs(dy), BUDGET), dy > 0 ? 1 : -1, BUDGET)
     }
 
+    /* Arrow keys are here now, and they were the whole bug.
+
+       The document is locked (overflow:hidden on the root, so that the
+       wheel is the only thing that can move the page), and the inner
+       scroller is not what the browser scrolls when a key is pressed —
+       it scrolls the scrolling element, which cannot move. So the
+       keyboard path's `return` was not "let the browser handle it", it
+       was "do nothing": measured on /about chapter 2, PageDown left
+       scrollTop at 0 with defaultPrevented false, and Space and the
+       arrows did the same. Every key was dead inside any section with
+       more than a screen in it — on /creative, 2100px of it.
+
+       The wheel path has always scrolled the box itself. The keyboard
+       has to as well. */
     const KEYS: Record<string, 1 | -1> = {
       PageDown: 1, PageUp: -1, ' ': 1,
+      ArrowDown: 1, ArrowUp: -1,
     }
+    const ARROWS = new Set(['ArrowDown', 'ArrowUp'])
+    /* A line, and a screen less enough of it to keep your place. The
+       overlap is the convention everywhere else and it is worth keeping:
+       a page key that moves a clean screenful leaves the reader to find
+       which line they were on. */
+    const KEY_LINE = 64
+    const KEY_PAGE_OVERLAP = 72
     const onKey = (e: KeyboardEvent) => {
       if (document.documentElement.hasAttribute('data-sheet')) return
       const t = e.target
@@ -605,15 +627,40 @@ export function useSectionSnap(enabled = true) {
         glideTo(ys[i])
         return
       }
-      /* The keyboard KEEPS its section navigation, and that is deliberate
+      const key = KEYS[e.key]
+      if (!key) return
+      /* Shift+Space is Page Up wherever else a page scrolls, so it is
+         here too rather than a second Page Down. */
+      const dir: 1 | -1 = e.key === ' ' && e.shiftKey ? -1 : key
+
+      const kroom = roomBelow(dir)
+      if (kroom && kroom.left > 0) {
+        e.preventDefault()
+        const step = ARROWS.has(e.key)
+          ? KEY_LINE
+          : Math.max(KEY_LINE, kroom.el.clientHeight - KEY_PAGE_OVERLAP)
+        kroom.el.scrollTop += dir * Math.min(step, kroom.left)
+        lastInput = performance.now()
+        return
+      }
+
+      /* At the edge of the section's own content.
+
+         An arrow stops here, and a page key goes on to the next section.
+         That split is the same one the wheel makes with its budget: the
+         budget exists because advancing a whole screen should cost
+         something deliberate, and a tapped arrow key is not deliberate
+         the way Page Down is — the note below is about Page Down, and it
+         does not transfer. A reader who only has arrows is not stranded:
+         the rail's dots and the two page arrows are both focusable and
+         both move sections.
+
+         The keyboard KEEPS its section navigation, and that is deliberate
          rather than an oversight. A reader on a keyboard has no rail to
          point at without tabbing to it, and Page Down is unambiguous in a
          way a wheel gesture is not: nobody presses it by accident while
          reading a paragraph. */
-      const dir = KEYS[e.key]
-      if (!dir) return
-      const kroom = roomBelow(dir)
-      if (kroom && kroom.left > 0) return
+      if (ARROWS.has(e.key)) return
       lastInput = performance.now()
       if (busy) { e.preventDefault(); return }
       e.preventDefault()
