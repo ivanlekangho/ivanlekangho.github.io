@@ -2963,6 +2963,55 @@ html[data-push='up'] .page-step-up .page-step-ring circle { opacity: 1; }
    would push everything beside it off the bottom of the chapter. */
 .reel-frame.is-portrait { aspect-ratio: 9 / 16; max-width: min(18rem, 60%); }
 
+/* The film before anyone has asked for it: one still and a play button,
+   in place of a whole YouTube player. See components/Youtube for why.
+
+   It has to be a button and not a div with a click on it, because it IS
+   one — it is reachable by Tab, it answers Enter and Space for nothing
+   extra, and a screen reader is told "Play Spring Rain" rather than being
+   handed an unlabelled image. */
+.reel-wake {
+  display: block; position: relative;
+  width: 100%; height: 100%;
+  padding: 0; border: 0; background: var(--ink);
+  cursor: pointer;
+}
+/* hqdefault is 4:3 with the picture letterboxed inside it. Cover crops
+   back to the picture; contain would frame the black bars and call them
+   part of the design. */
+.reel-wake img {
+  display: block; width: 100%; height: 100%;
+  object-fit: cover;
+  /* Slightly down, so the still reads as the film rather than as the
+     finished page, and so the play button has something to sit on. */
+  opacity: 0.82;
+  transition: opacity 240ms var(--ease-out), transform 420ms var(--ease-out);
+}
+.reel-wake:hover img, .reel-wake:focus-visible img { opacity: 1; }
+
+.reel-play {
+  position: absolute; inset: 0; margin: auto;
+  width: 4rem; height: 4rem;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  color: var(--accent-deep);
+  /* The triangle is optically left of centre in its own box; nudge it
+     back so it sits in the middle of the circle rather than looking
+     like it has slipped. */
+  padding-left: 3px;
+  box-shadow: 0 2px 14px rgb(0 0 0 / 0.28);
+  transition: transform 240ms var(--ease-out), background 240ms var(--ease-out);
+}
+.reel-wake:hover .reel-play, .reel-wake:focus-visible .reel-play {
+  transform: scale(1.06);
+  background: var(--paper);
+}
+@media (prefers-reduced-motion: reduce) {
+  .reel-wake img, .reel-play { transition: none; }
+  .reel-wake:hover .reel-play, .reel-wake:focus-visible .reel-play { transform: none; }
+}
+
 /* ============================================================
    The back door — the word, and the room behind it
 
