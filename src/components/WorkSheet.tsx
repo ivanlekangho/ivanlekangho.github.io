@@ -4,6 +4,7 @@ import DocBody from './DocBody'
 import Docs from './Docs'
 import Sheet from './Sheet'
 import { lift, plain } from '../lib/lift'
+import { away } from '../lib/links'
 import type { Item } from '../data/portfolio'
 
 /**
@@ -136,7 +137,7 @@ export default function WorkSheet({ item, onClose }: { item: Item; onClose: () =
 
       {item.href && docs.length === 0 && (
         <p className="sheet-go">
-          <a className="doc-btn doc-btn-lead" href={item.href}>
+          <a className="doc-btn doc-btn-lead" href={item.href} {...away(item.href)}>
             <span className="doc-btn-label">{item.cta ?? 'Open'}</span>
           </a>
         </p>

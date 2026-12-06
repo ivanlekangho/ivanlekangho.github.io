@@ -1,5 +1,6 @@
 import Chips from './Chips'
 import { lift } from '../lib/lift'
+import { away } from '../lib/links'
 import Mark from './Mark'
 import type { Attachment } from '../data/portfolio'
 
@@ -44,7 +45,7 @@ export function Attachments({ items }: { items: Attachment[] }) {
     <p className="atts">
       {shown.map((a) =>
         a.href ? (
-          <a key={a.label} className="att" href={a.href} onClick={(e) => e.stopPropagation()}>
+          <a key={a.label} className="att" href={a.href} {...away(a.href)} onClick={(e) => e.stopPropagation()}>
             <Mark kind={a.kind} />{a.label}
           </a>
         ) : (
@@ -149,7 +150,7 @@ export default function Card({
     )
   }
   if (href) {
-    return <a className={cls} href={href}>{inside}</a>
+    return <a className={cls} href={href} {...away(href)}>{inside}</a>
   }
   return <article className={cls}>{inside}</article>
 }

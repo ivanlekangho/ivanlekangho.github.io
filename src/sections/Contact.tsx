@@ -1,4 +1,5 @@
 import Chapters, { type Chapter } from '../components/Chapters'
+import { away } from '../lib/links'
 import { GREETINGS, TONGUES } from '../data/greetings'
 
 /**
@@ -67,7 +68,7 @@ export default function Contact() {
           <ul className="index" data-reveal>
             {LINKS.map((l) => (
               <li key={l.label} className="index-row">
-                <span className="index-main"><a href={l.href}>{l.label}</a></span>
+                <span className="index-main"><a href={l.href} {...away(l.href)}>{l.label}</a></span>
                 <span className="index-sub">{l.value}</span>
                 <span className="index-meta" />
               </li>

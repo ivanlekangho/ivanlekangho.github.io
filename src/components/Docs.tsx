@@ -2,6 +2,7 @@ import { useState } from 'react'
 import DocSheet from './DocSheet'
 import Mark from './Mark'
 import type { Attachment } from '../data/portfolio'
+import { away } from '../lib/links'
 
 /**
  * The documents behind a piece of work, as buttons.
@@ -32,7 +33,7 @@ export default function Docs({ docs, title }: { docs: Attachment[]; title: strin
               /* Somewhere else on the web. A link, not a preview: there are
                  no page images for a repository, and a reader who presses
                  "Code and data" means to leave. */
-              <a className="doc-btn" href={d.href}>
+              <a className="doc-btn" href={d.href} {...away(d.href)}>
                 <Mark kind={d.kind} />
                 <span className="doc-btn-label">{d.label}</span>
               </a>
