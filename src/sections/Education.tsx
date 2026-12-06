@@ -44,19 +44,36 @@ const COURSEWORK = [
  * portfolio that lists everything tells a reader you could not tell which
  * parts counted.
  */
+/* Ordered by prestige, which here means two things in this order: how
+   big the field was, and how scarce the placing in it. So a world first
+   before a national first, a national first before a national second, a
+   named placing before a medal band, a placing before a grade, and a
+   national field before one school.
+
+   The two arguable ones, said out loud so the next person does not have
+   to re-derive them. Second in New Zealand sits above the olympiad
+   medals because a medal there is a band and a placing is a place, even
+   though the olympiad field is the more selective of the two. And five
+   years first in year sits below the national results and above the
+   grades: it is one school, which caps it, but it is a placing and it is
+   five of them.
+
+   `7A* and 1A` is also printed under the heading at the top of this
+   chapter. It is left here because it belongs in a list of results, but
+   it is the one line a reader meets twice. */
 const KINGS_HONOURS = [
   { what: 'Top in the World', where: 'Cambridge AS-Level Thinking Skills', when: '2023' },
   { what: 'Top in New Zealand', where: 'Cambridge AS-Level Music', when: '2023' },
-  { what: 'First in year, five years running', where: 'King’s College', when: '2020 – 2024' },
   { what: 'First in New Zealand, twice', where: 'Otago Senior Science Quiz, Years 12 and 13', when: '2023, 2024' },
   { what: 'Second in New Zealand', where: 'NZ Physics and Maths Competition', when: '2021' },
   { what: 'Silver medal', where: 'New Zealand Chemistry Olympiad', when: '2024' },
   { what: 'Bronze medal', where: 'New Zealand Physics Olympiad', when: '2023' },
-  { what: 'Scholarship, Calculus and Physics', where: 'NZQA', when: '2022 – 2023' },
-  { what: '7A* and 1A', where: 'Cambridge International Examinations', when: '2024' },
-  { what: 'Summa cum laude', where: 'National Latin Exam', when: '2021' },
-  { what: 'A+ with distinction', where: 'University of Auckland Young Scholars, MATHS199', when: '2024' },
   { what: 'Australasian Schools Debate Championships', where: 'Premier Advanced 1 team', when: '2024' },
+  { what: 'First in year, five years running', where: 'King’s College', when: '2020 – 2024' },
+  { what: 'Scholarship, Calculus and Physics', where: 'NZQA', when: '2022 – 2023' },
+  { what: 'Summa cum laude', where: 'National Latin Exam', when: '2021' },
+  { what: '7A* and 1A', where: 'Cambridge International Examinations', when: '2024' },
+  { what: 'A+ with distinction', where: 'University of Auckland Young Scholars, MATHS199', when: '2024' },
 ]
 
 /* Cultural, then academic, then the prefect body: Ivan's order, which is
