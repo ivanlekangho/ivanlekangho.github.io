@@ -97,9 +97,14 @@ const WAKE = 4
    TOUCH_BUDGET is the same idea in the units a finger works in: how far
    you dragged past the edge. It is larger than the wheel's, because a
    drag is a long gesture next to a notch — at 110 a half-screen pull
-   spent it without meaning to. */
+   spent it without meaning to. It was 320, which on a phone is most of
+   the screen: a reader at the end of a section had to drag nearly the
+   whole viewport again before anything happened, and the usual reply to
+   a page that does not respond is to push harder, not further. 260 is
+   about a third of a typical phone screen past the edge, still well
+   clear of the accidental half-screen pull that 110 was losing to. */
 const BUDGET = 200
-const TOUCH_BUDGET = 320
+const TOUCH_BUDGET = 260
 /** Silence this long empties the budget. Long enough to survive the gaps
  *  in a slow, steady push: a trackpad held at a constant pressure emits
  *  events several tens of milliseconds apart, and at 180 the ring was
@@ -685,7 +690,8 @@ export function useSectionSnap(enabled = true) {
 
        The budget is larger here than on a wheel. A drag is a long gesture
        next to a notch, and at 110 a half-screen pull spent it without
-       meaning to. */
+       meaning to. See TOUCH_BUDGET for why it is 260 and not the 320 it
+       started at. */
     let lastY = 0
     const onTouchMove = (e: TouchEvent) => {
       if (document.documentElement.hasAttribute('data-sheet')) return
