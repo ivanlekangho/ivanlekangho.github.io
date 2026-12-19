@@ -29,6 +29,12 @@ export const BOOKS: Record<string, Book> = {
     "w": 935,
     "h": 1286
   },
+  "/papers/gene-drives.pdf": {
+    "slug": "papers/gene-drives",
+    "pages": 19,
+    "w": 935,
+    "h": 1210
+  },
   "/papers/introduction-and-rondo.pdf": {
     "slug": "papers/introduction-and-rondo",
     "pages": 13,

@@ -245,7 +245,10 @@ export const ITEMS: Item[] = [
     metric: { value: '4', label: 'conditions before release' },
     line: 'Two gaps in a lapsed bill: who pays if a drive reaches Australia, and whether iwi and hapū can say no.',
     stack: ['Biotechnology policy', 'Law', 'Treaty of Waitangi'],
-    docs: [{ kind: 'report', label: 'Paper' }],
+    /* Embedded, like the Uyghur paper and for the same reason: this tile
+       IS the paper. A reader who opened it has already said they want
+       the thing, and a button is then a door in front of a door. */
+    docs: [{ kind: 'report', label: 'Paper', href: '/papers/gene-drives.pdf', inline: true }],
     bullets: [
       'New Zealand is weighing gene drives for **Predator Free 2050**. A drive is built to keep spreading after release, and the target is the brushtail possum — a pest here, a native species in Australia. The paper opens in 1952, when one man released two rabbits inoculated with myxomatosis inside the walls of his estate and the virus crossed France within a year.',
       'The Gene Technology Bill, which **lapsed in October 2026** before its second reading, never says who would bear legal responsibility for harm across that border. The Cartagena Protocol predates modern drives and may not reach an organism that arrived without being exported; the liability protocol that would reach it is one New Zealand has not joined and Australia cannot join yet.',

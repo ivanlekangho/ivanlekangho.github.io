@@ -182,7 +182,7 @@ export default function Education() {
               reader knows what 7A* means and has never seen an ATAR; a
               New Zealand or Australian reader knows exactly where 99.95
               sits and would have to look up A*; a US admissions reader
-              knows 1590 and neither of the others. Giving one figure and
+              knows 1560 and neither of the others. Giving one figure and
               hoping is how a result goes unread.
               
               Dux is in the strip rather than on its own line above it,
@@ -195,7 +195,7 @@ export default function Education() {
             <li><b>Dux</b><span>Valedictorian, 2024</span></li>
             <li><b>7A* and 1A</b><span>Cambridge International A-Level</span></li>
             <li><b>99.95</b><span>ATAR equivalent</span></li>
-            <li><b>1590</b><span>SAT, out of 1600</span></li>
+            <li><b>1560</b><span>SAT</span></li>
           </ul>
 
           {/* Stacked rather than side by side. Twelve prizes next to three
