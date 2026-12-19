@@ -58,9 +58,11 @@ const COURSEWORK = [
    grades: it is one school, which caps it, but it is a placing and it is
    five of them.
 
-   `7A* and 1A` is also printed under the heading at the top of this
-   chapter. It is left here because it belongs in a list of results, but
-   it is the one line a reader meets twice. */
+   `7A* and 1A` is NOT in this list, and used to be. It is now set in
+   the results strip at the top of the chapter, at four times the size
+   and with the ATAR a New Zealand reader can actually read it against.
+   Leaving it here as well made it the one line a reader meets twice on
+   one screen, and the second time was the smaller one. */
 const KINGS_HONOURS = [
   { what: 'Top in the World', where: 'Cambridge AS-Level Thinking Skills', when: '2023' },
   { what: 'Top in New Zealand', where: 'Cambridge AS-Level Music', when: '2023' },
@@ -72,7 +74,6 @@ const KINGS_HONOURS = [
   { what: 'First in year, five years running', where: 'King’s College', when: '2020 – 2024' },
   { what: 'Scholarship, Calculus and Physics', where: 'NZQA', when: '2022 – 2023' },
   { what: 'Summa cum laude', where: 'National Latin Exam', when: '2021' },
-  { what: '7A* and 1A', where: 'Cambridge International Examinations', when: '2024' },
   { what: 'A+ with distinction', where: 'University of Auckland Young Scholars, MATHS199', when: '2024' },
 ]
 
@@ -168,10 +169,34 @@ export default function Education() {
         <>
           <p className="eyebrow" data-reveal>High School</p>
           <h2 className="chapter-head" data-reveal>King’s College, Auckland</h2>
-          <p className="edu-deg" data-reveal>
-            Dux/Valedictorian 2024
-            <span>7A* and 1A at Cambridge International A-Level</span>
-          </p>
+          {/* The results, at a size that matches what they are.
+              
+              This was one line of 11px uppercase grey under the heading:
+              "7A* AND 1A AT CAMBRIDGE INTERNATIONAL A-LEVEL", set in the
+              same micro-caps as every label on the page and in --ink-3,
+              which is 2.9:1 on this paper. The strongest number in the
+              section was the quietest thing in it.
+              
+              Three readings of one record, because this page has three
+              audiences and no single scale reaches them. A Cambridge
+              reader knows what 7A* means and has never seen an ATAR; a
+              New Zealand or Australian reader knows exactly where 99.95
+              sits and would have to look up A*; a US admissions reader
+              knows 1590 and neither of the others. Giving one figure and
+              hoping is how a result goes unread.
+              
+              Dux is in the strip rather than on its own line above it,
+              which is where it was. One sentence of grey body text over
+              a row of red figures read as a caption that had come adrift
+              from them, and it cost the chapter the 42px that made it
+              overflow at 1280x820. It is the same four facts; they are
+              now one object. */}
+          <ul className="edu-scores" data-reveal>
+            <li><b>Dux</b><span>Valedictorian, 2024</span></li>
+            <li><b>7A* and 1A</b><span>Cambridge International A-Level</span></li>
+            <li><b>99.95</b><span>ATAR equivalent</span></li>
+            <li><b>1590</b><span>SAT, out of 1600</span></li>
+          </ul>
 
           {/* Stacked rather than side by side. Twelve prizes next to three
               offices would leave the prize column a third of the width,

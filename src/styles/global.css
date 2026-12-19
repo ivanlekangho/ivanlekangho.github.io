@@ -2602,6 +2602,35 @@ html[data-push='up'] .page-step-up .page-step-ring circle { opacity: 1; }
   text-transform: uppercase; color: var(--ink-3);
 }
 
+/* The results strip under King's.
+
+   Set like a card's metric rather than like a caption, because that is
+   what these are: the one set of numbers in this section a reader scans
+   for. The figures take --accent the way every other figure on the site
+   does, and the labels take --ink-2 rather than the --ink-3 the old line
+   used, which is 2.9:1 on this paper and fails at any size.
+
+   All four at one size. `7A* and 1A` is a phrase rather than a figure
+   and was set a step down for it, which was a rule written when it led
+   the row; once Dux moved in front, the rule shrank Dux instead and
+   demoted the strongest item in the line. Measured at 1280 the phrase
+   does not wrap at --step-2, so there is nothing to trade for. */
+.edu-scores {
+  list-style: none; margin: 0 0 var(--space-5); padding: 0;
+  display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6);
+}
+.edu-scores li { display: grid; gap: 2px; }
+.edu-scores b {
+  font-weight: 600; font-size: var(--step-2); line-height: 1;
+  letter-spacing: -0.03em; color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.edu-scores span {
+  font-family: var(--font-label); font-weight: var(--label-weight);
+  font-size: var(--step--1); letter-spacing: var(--label-tracking);
+  text-transform: uppercase; color: var(--ink-2);
+}
+
 /* ---- the record, set out ------------------------------------------
    These were four tiles with READ MORE on them, opening sheets. The
    lists are short enough to show, so they are shown. What is left is
