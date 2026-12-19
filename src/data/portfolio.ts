@@ -231,6 +231,30 @@ export const ITEMS: Item[] = [
     ],
   },
   {
+    id: 'gene-drives',
+    group: 'society',
+    title: 'Gene drives and the limits of the Gene Technology Bill',
+    fullTitle: 'Beyond Borders: Gene Drives and the Limits of New Zealand’s Gene Technology Bill',
+    kind: 'Paper',
+    when: '2026',
+    /* The number is the paper's own contribution and not a statistic
+       borrowed from the field it sits in. Twenty-five million native birds
+       a year is the Department of Conservation's figure, and it would look
+       better on a card than anything here — which is exactly why it is not
+       on it. What nineteen pages of argument add is the four conditions. */
+    metric: { value: '4', label: 'conditions before release' },
+    line: 'Two gaps in a lapsed bill: who pays if a drive reaches Australia, and whether iwi and hapū can say no.',
+    stack: ['Biotechnology policy', 'Law', 'Treaty of Waitangi'],
+    docs: [{ kind: 'report', label: 'Paper' }],
+    bullets: [
+      'New Zealand is weighing gene drives for **Predator Free 2050**. A drive is built to keep spreading after release, and the target is the brushtail possum — a pest here, a native species in Australia. The paper opens in 1952, when one man released two rabbits inoculated with myxomatosis inside the walls of his estate and the virus crossed France within a year.',
+      'The Gene Technology Bill, which **lapsed in October 2026** before its second reading, never says who would bear legal responsibility for harm across that border. The Cartagena Protocol predates modern drives and may not reach an organism that arrived without being exported; the liability protocol that would reach it is one New Zealand has not joined and Australia cannot join yet.',
+      'The bill requires the Regulator only to **“have regard to”** a ministerially appointed Māori Advisory Committee. For possums, even asking it is discretionary — mandatory referral stops at species introduced before 1769, and possums arrived in 1837. Affected iwi and hapū get no guaranteed say over a change to the whakapapa of the species and places they are kaitiaki for.',
+      'The surveys split exactly where the bill is weakest. **77%** of Māori respondents supported eradicating invasive species, **44%** supported genetic tools for it, and **83%** said Treaty obligations should guide the decision — against 51% of Pākehā respondents.',
+      'Four conditions before any field release: drives designed to stop spreading, mandatory financial security, the consent of affected iwi and hapū, and a binding transboundary liability agreement with Australia. Mammalian drives may still be a decade away, which is the argument for settling this now rather than the argument for leaving it.',
+    ],
+  },
+  {
     id: 'uzbeksafety',
     org: 'Responsible AI for Uzbek Language',
     group: 'society',
@@ -260,19 +284,6 @@ export const ITEMS: Item[] = [
       '**Designed the UI and UX** for the project’s data-collection site, where Uzbek speakers report the scams, abuse and culturally wrong model output they actually receive.',
     ],
     soon: true,
-  },
-  {
-    id: 'gene-drives',
-    group: 'society',
-    title: 'Gene drives in New Zealand',
-    kind: 'Paper',
-    line: 'Liability once a drive crosses a border, and whether Māori get a decision.',
-    stack: ['Biotechnology policy', 'Law'],
-    docs: [{ kind: 'report', label: 'Paper' }],
-    bullets: [
-      'Gene drives are on the table for predator control in New Zealand, and a drive does not stop at a property line, a trial boundary or a border.',
-      'Two legal gaps follow from that: who is liable once it has crossed one, and whether Māori get a decision rather than a consultation. Neither appears to be reached by the Gene Technology Bill.',
-    ],
   },
   {
     id: 'spog',
