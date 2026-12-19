@@ -249,12 +249,16 @@ export const ITEMS: Item[] = [
        IS the paper. A reader who opened it has already said they want
        the thing, and a button is then a door in front of a door. */
     docs: [{ kind: 'report', label: 'Paper', href: '/papers/gene-drives.pdf', inline: true }],
+    /* Three, and short. Five bullets with the myxomatosis opening, the
+       Cartagena gap and the Te Tira Whakamātaki survey in them was the
+       paper in miniature, which is the wrong job: the paper is directly
+       underneath, and a summary that takes as long to read as the thing
+       it summarises stops anyone reaching it. The problem, the two gaps,
+       the four conditions. Everything else is on page one. */
     bullets: [
-      'New Zealand is weighing gene drives for **Predator Free 2050**. A drive is built to keep spreading after release, and the target is the brushtail possum — a pest here, a native species in Australia. The paper opens in 1952, when one man released two rabbits inoculated with myxomatosis inside the walls of his estate and the virus crossed France within a year.',
-      'The Gene Technology Bill, which **lapsed in October 2026** before its second reading, never says who would bear legal responsibility for harm across that border. The Cartagena Protocol predates modern drives and may not reach an organism that arrived without being exported; the liability protocol that would reach it is one New Zealand has not joined and Australia cannot join yet.',
-      'The bill requires the Regulator only to **“have regard to”** a ministerially appointed Māori Advisory Committee. For possums, even asking it is discretionary — mandatory referral stops at species introduced before 1769, and possums arrived in 1837. Affected iwi and hapū get no guaranteed say over a change to the whakapapa of the species and places they are kaitiaki for.',
-      'The surveys split exactly where the bill is weakest. **77%** of Māori respondents supported eradicating invasive species, **44%** supported genetic tools for it, and **83%** said Treaty obligations should guide the decision — against 51% of Pākehā respondents.',
-      'Four conditions before any field release: drives designed to stop spreading, mandatory financial security, the consent of affected iwi and hapū, and a binding transboundary liability agreement with Australia. Mammalian drives may still be a decade away, which is the argument for settling this now rather than the argument for leaving it.',
+      'New Zealand is weighing gene drives for **Predator Free 2050**. A drive is built to keep spreading after release, and the target is the brushtail possum: a pest here, a native species in Australia.',
+      'The Gene Technology Bill, which **lapsed in October 2026**, never says who would be liable if a drive reached Australia. It also asks the Regulator only to “have regard to” its Māori Advisory Committee, and for possums even that is optional, because mandatory referral stops at species introduced before 1769.',
+      '**Four conditions** before any field release: drives designed to stop spreading, mandatory financial security, the consent of affected iwi and hapū, and a binding liability agreement with Australia.',
     ],
   },
   {
