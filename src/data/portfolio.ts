@@ -167,6 +167,31 @@ export const ITEMS: Item[] = [
     ],
   },
   {
+    id: 'grafton',
+    org: 'Grafton Pharmacy',
+    group: 'health',
+    title: 'Volunteer and UI/UX',
+    kind: 'Volunteering',
+    when: '2020 – present',
+    line: 'A specialist dispensary in Auckland, and a website built for the people who have to use one.',
+    stack: ['UI/UX', 'HTML', 'CSS'],
+    /* The demo, because the bullet claims a design and a reader should be
+       able to go and judge it rather than take the sentence's word for
+       it. Checked before linking: the team section is still
+       [PLACEHOLDER TEXT], so no staff are named, and the repeat form has
+       no action and no method, so nothing typed into it goes anywhere. */
+    docs: [{
+      kind: 'link',
+      label: 'Demo site',
+      href: 'https://ivanlekangho.github.io/grafton-pharmacy-demo/',
+    }],
+    bullets: [
+      'Volunteer at Grafton Pharmacy since 2020. It has dispensed in Auckland for over thirty years, with particular depth in oncology, renal and transplant medication, HIV and antivirals.',
+      '**Designed the UI and UX** of the pharmacy’s website: ten pages covering repeat prescriptions, services, and the clinical trials offer to pharmaceutical sponsors and CROs. Nobody arrives at a specialist dispensary casually, so the front page leads with the phone number and whether it is open, and the repeat page says exactly what to send and how long it takes.',
+      'Hand-written HTML and CSS, no framework and no build step.',
+    ],
+  },
+  {
     id: 'teaching',
     org: 'Stanford University',
     group: 'education',
