@@ -188,7 +188,6 @@ export const ITEMS: Item[] = [
     bullets: [
       'Volunteer at Grafton Pharmacy since 2020. It has dispensed in Auckland for over thirty years, with particular depth in oncology, renal and transplant medication, HIV and antivirals.',
       '**Designed the UI and UX** of the pharmacy’s website: ten pages covering repeat prescriptions, services, and the clinical trials offer to pharmaceutical sponsors and CROs. Nobody arrives at a specialist dispensary casually, so the front page leads with the phone number and whether it is open, and the repeat page says exactly what to send and how long it takes.',
-      'Hand-written HTML and CSS, no framework and no build step.',
     ],
   },
   {
