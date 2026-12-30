@@ -160,9 +160,9 @@ export const ITEMS: Item[] = [
        should land on the numbers that made the tile worth opening. */
     bullets: [
       '**Software and Data Engineer Intern** across three systems: the patient database, the donor record and the volunteer driver fleet.',
-      'Reverse-engineered an undocumented legacy case-management schema with no declared foreign keys and rebuilt it as relational tables, cutting patient data extraction time by **95%** on median and 95th-percentile benchmarks.',
-      'Led data governance on a **60,000+ record** donor database, applying the government privacy policy and RFM segmentation to decide which records had to go and which lapsed donors were worth re-engaging.',
-      'Replaced self-reported driver hours with Google Maps API distance calculations, cutting an estimated **80% of reimbursement overpayment** across **500+ volunteer drivers**.',
+      'The legacy case-management schema had no documentation and no declared foreign keys. I examined it and rebuilt it as relational tables. The time to extract patient data fell by **95%**, at the median and at the 95th percentile.',
+      'Led data governance on a donor database of **60,000+ records**. I applied the government privacy policy and RFM segmentation. The analysis showed which records to delete and which lapsed donors to contact again.',
+      'Replaced self-reported driver hours with distances calculated from the Google Maps API. This cut an estimated **80% of reimbursement overpayment** across **500+ volunteer drivers**.',
       'Automated shift scheduling for **40 staff** through the Outlook API, replacing a fragile desktop-automation dependency.',
     ],
   },
@@ -217,7 +217,7 @@ export const ITEMS: Item[] = [
     stack: ['Python'],
     bullets: [
       'Designed the syllabus and taught a six-week Python programme to 40 students at Chinbridge College in Chin State, Myanmar.',
-      'Taught for low computer and English literacy: the concepts were carried by cultural analogies rather than by the vocabulary and the keyboard fluency a first programming course usually takes for granted.',
+      'The students had little computer experience and little English. Cultural analogies carried the concepts instead of technical vocabulary. A first programming course usually assumes both that vocabulary and fluency with a keyboard.',
     ],
     film: {
       src: '/films/code4myanmar.mp4',
@@ -310,9 +310,9 @@ export const ITEMS: Item[] = [
       href: 'https://ivanlekangho.github.io/uzbeksafety-demo/',
     }],
     bullets: [
-      'Project assistant on an effort to build the AI safety infrastructure Uzbek does not have: a taxonomy of harms, a benchmark, and a detection tool that can sit in front of a model as a safety layer.',
-      'Large language models are measurably less safe in low-resource languages, and the usual workaround of machine-translating an English benchmark loses the cultural and contextual nuance that decides whether something is harmful in the first place.',
-      '**Designed the UI and UX** for the project’s data-collection site, where Uzbek speakers report the scams, abuse and culturally wrong model output they actually receive.',
+      'Project assistant on an effort to build the AI safety infrastructure Uzbek does not have. It has three parts: a taxonomy of harms, a benchmark, and a detection tool. The tool examines model output before a user receives it.',
+      'Large language models are measurably less safe in low-resource languages. The usual method is to machine-translate an English benchmark. That method loses the cultural context which decides whether something is harmful at all.',
+      '**Designed the UI and UX** for the project’s data-collection website, where Uzbek speakers report the scams, abuse and culturally wrong model output they actually receive.',
     ],
     soon: true,
   },
